@@ -626,8 +626,7 @@ struct TabCompositorWrapper: NSViewRepresentable {
 
         // While fullscreen, WebKit's window holds the page and leaves a placeholder here. Moving
         // either strands the page off screen when fullscreen ends, still playing.
-        let pages = [selected] + [split.leftTabId(for: windowState.id), split.rightTabId(for: windowState.id)]
-            .map { $0.flatMap(tabs.session(for:)) }
+        let pages = [selected] + split.paneIDs(for: windowState.id).map { tabs.session(for: $0) }
         if pages.contains(where: { ($0?.webView?.fullscreenState ?? .notInFullscreen) != .notInFullscreen }) { return }
 
         // Identify overlay (always preserved)
@@ -638,65 +637,80 @@ struct TabCompositorWrapper: NSViewRepresentable {
 
         // A drag preview leaves the panes alone; the drop cards draw over them.
         let currentId = selected?.itemID
-        let leftId = split.leftTabId(for: windowState.id)
-        let rightId = split.rightTabId(for: windowState.id)
-        let isCurrentPane = (currentId != nil) && (currentId == leftId || currentId == rightId)
+        let paneIDs = split.paneIDs(for: windowState.id)
+        let isCurrentPane = currentId.map(paneIDs.contains) ?? false
+        let paneSessions = isCurrentPane ? paneIDs.compactMap { tabs.ensureSession(for: $0) } : []
 
-        if isCurrentPane, let leftId, let rightId,
-           let leftSession = tabs.ensureSession(for: leftId),
-           let rightSession = tabs.ensureSession(for: rightId) {
+        if isCurrentPane, paneIDs.count >= 2, paneSessions.count == paneIDs.count {
             let gap: CGFloat = 8
             let total = containerView.bounds
             let vertical = split.isVertical(for: windowState.id)
-            let fraction = split.dividerFraction(for: windowState.id)
-            let leftRect: NSRect, rightRect: NSRect, dividerRect: NSRect
-            if vertical {
-                // The first pane on top. The container is not flipped, so top is maxY.
-                let topHeight = floor(total.height * fraction)
-                leftRect = NSRect(x: total.minX, y: total.maxY - topHeight + gap/2,
-                                  width: total.width, height: max(1, topHeight - gap/2))
-                rightRect = NSRect(x: total.minX, y: total.minY,
-                                   width: total.width, height: max(1, total.height - topHeight - gap/2))
-                dividerRect = NSRect(x: total.minX, y: rightRect.maxY, width: total.width, height: gap)
+            // A pair follows its divider; a group of three or more shares the space evenly.
+            let shares: [CGFloat] = paneIDs.count == 2
+                ? { let f = split.dividerFraction(for: windowState.id); return [f, 1 - f] }()
+                : Array(repeating: 1 / CGFloat(paneIDs.count), count: paneIDs.count)
+            let length = vertical ? total.height : total.width
+            var rects: [NSRect] = []
+            var start: CGFloat = 0
+            for (index, share) in shares.enumerated() {
+                let end = index == shares.count - 1 ? length : floor(start + length * share)
+                let lead = index == 0 ? 0 : gap / 2
+                let trail = index == shares.count - 1 ? 0 : gap / 2
+                let span = max(1, end - start - lead - trail)
+                rects.append(vertical
+                    // The first pane on top. The container is not flipped, so top is maxY.
+                    ? NSRect(x: total.minX, y: total.maxY - start - lead - span, width: total.width, height: span)
+                    : NSRect(x: total.minX + start + lead, y: total.minY, width: span, height: total.height))
+                start = end
+            }
+
+            if paneIDs.count == 2 {
+                let dividerRect = vertical
+                    ? NSRect(x: total.minX, y: rects[1].maxY, width: total.width, height: gap)
+                    : NSRect(x: rects[0].maxX, y: total.minY, width: gap, height: total.height)
+                let handle = divider ?? SplitDividerView()
+                handle.vertical = vertical
+                handle.onDrag = { [weak containerView, weak split, windowState] point, done in
+                    guard let containerView, let split else { return }
+                    let bounds = containerView.bounds
+                    let value = vertical
+                        ? (bounds.maxY - point.y) / max(1, bounds.height)
+                        : (point.x - bounds.minX) / max(1, bounds.width)
+                    split.setDividerFraction(value, for: windowState.id, save: done)
+                }
+                handle.frame = dividerRect
+                if handle.superview !== containerView { containerView.addSubview(handle) }
             } else {
-                let leftWidth = floor(total.width * fraction)
-                leftRect = NSRect(x: total.minX, y: total.minY,
-                                  width: max(1, leftWidth - gap/2), height: total.height)
-                rightRect = NSRect(x: total.minX + leftWidth + gap/2, y: total.minY,
-                                   width: max(1, total.width - leftWidth - gap/2), height: total.height)
-                dividerRect = NSRect(x: leftRect.maxX, y: total.minY, width: gap, height: total.height)
+                divider?.removeFromSuperview()
             }
 
-            let handle = divider ?? SplitDividerView()
-            handle.vertical = vertical
-            handle.onDrag = { [weak containerView, weak split, windowState] point, done in
-                guard let containerView, let split else { return }
-                let bounds = containerView.bounds
-                let value = vertical
-                    ? (bounds.maxY - point.y) / max(1, bounds.height)
-                    : (point.x - bounds.minX) / max(1, bounds.width)
-                split.setDividerFraction(value, for: windowState.id, save: done)
-            }
-            handle.frame = dividerRect
-            if handle.superview !== containerView { containerView.addSubview(handle) }
-
-            // Panes stay while the pair holds: taking a WKWebView out of its superview
+            // Panes stay while the group holds: taking a WKWebView out of its superview
             // drops its video surface, so a selection change leaves the panes alone.
             var panes = contentSubviews.compactMap { $0 as? SplitPaneView }
-            if panes.map(\.itemID) == [leftId, rightId] {
+            if panes.map(\.itemID) == paneIDs {
                 removeContentViews(contentSubviews.filter { !($0 is SplitPaneView) })
             } else {
-                removeContentViews(contentSubviews)
-                panes = [(SplitViewManager.Side.left, leftId, leftRect), (.right, rightId, rightRect)].map { side, id, rect in
-                    SplitPaneView(frame: rect, side: side, itemID: id, browserManager: browserManager, windowState: windowState)
+                // Keep a pane whose page stays in the group, so it keeps its video surface.
+                let reusable = Dictionary(panes.map { ($0.itemID, $0) }, uniquingKeysWith: { first, _ in first })
+                removeContentViews(contentSubviews.filter { view in
+                    guard let pane = view as? SplitPaneView else { return true }
+                    return !paneIDs.contains(pane.itemID)
+                })
+                panes = paneIDs.enumerated().map { index, id in
+                    let side: SplitViewManager.Side = index == 0 ? .left : .right
+                    if let pane = reusable[id], pane.side == side { return pane }
+                    reusable[id]?.removeFromSuperview()
+                    let pane = SplitPaneView(frame: rects[index], side: side, itemID: id, browserManager: browserManager, windowState: windowState)
+                    containerView.addSubview(pane)
+                    return pane
                 }
-                panes.forEach { containerView.addSubview($0) }
             }
 
-            for (pane, session, rect) in [(panes[0], leftSession, leftRect), (panes[1], rightSession, rightRect)] {
+            for (index, pane) in panes.enumerated() {
                 pane.vertical = vertical
-                pane.frame = rect
-                pane.show(pageView(for: session, reusing: pane.content.subviews))
+                pane.middle = index > 0 && index < panes.count - 1
+                pane.frame = rects[index]
+                pane.show(pageView(for: paneSessions[index], reusing: pane.content.subviews))
             }
         } else {
             divider?.removeFromSuperview()

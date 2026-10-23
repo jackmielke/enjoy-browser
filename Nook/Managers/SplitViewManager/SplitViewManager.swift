@@ -60,6 +60,8 @@ final class SplitViewManager: ObservableObject {
     func rightTabId(for windowId: UUID) -> UUID? { window(windowId)?.split?.rightItemID }
     func dividerFraction(for windowId: UUID) -> CGFloat { CGFloat(window(windowId)?.split?.fraction ?? 0.5) }
     func isVertical(for windowId: UUID) -> Bool { window(windowId)?.split?.vertical ?? false }
+    /// Every pane of the shown group, first to last; empty outside a split.
+    func paneIDs(for windowId: UUID) -> [UUID] { window(windowId)?.split?.itemIDs ?? [] }
 
     /// The narrowest a pane may be dragged, as a share of the split.
     static let minimumFraction = 0.2
@@ -103,7 +105,7 @@ final class SplitViewManager: ObservableObject {
     func addPair(_ itemID: UUID, with targetID: UUID, placeOn side: Side, in window: BrowserWindowState) {
         guard let tabs = browserManager?.tabs, itemID != targetID,
               tabs.item(itemID) != nil, tabs.item(targetID) != nil else { return }
-        window.splits.removeAll { [$0.leftItemID, $0.rightItemID].contains { $0 == itemID || $0 == targetID } }
+        window.splits.removeAll { $0.contains(itemID) || $0.contains(targetID) }
         let (left, right) = side == .left ? (itemID, targetID) : (targetID, itemID)
         window.splits.append(SplitRecord(leftItemID: left, rightItemID: right, fraction: 0.5))
         loadPanes(of: window, pair: window.splits.last)
@@ -112,6 +114,49 @@ final class SplitViewManager: ObservableObject {
             window.refreshCompositor()
         } else {
             tabs.select(targetID, in: window)
+        }
+    }
+
+    /// Adds `itemID` to the group holding `targetID`, at the start (`.left`) or the end, taking
+    /// it out of any other group. A full group, or a target in none, starts a pair instead.
+    func addToGroup(_ itemID: UUID, joining targetID: UUID, placeOn side: Side, in window: BrowserWindowState) {
+        guard let tabs = browserManager?.tabs, itemID != targetID, tabs.item(itemID) != nil,
+              let group = window.splitPair(containing: targetID) else {
+            return addPair(itemID, with: targetID, placeOn: side, in: window)
+        }
+        var ids = group.itemIDs.filter { $0 != itemID }
+        guard ids.count < SplitRecord.maxPanes else {
+            return addPair(itemID, with: targetID, placeOn: side, in: window)
+        }
+        if side == .left { ids.insert(itemID, at: 0) } else { ids.append(itemID) }
+        guard let joined = group.with(itemIDs: ids) else { return }
+        window.splits.removeAll { $0 == group }
+        // A group the item left keeps its other panes.
+        window.splits = window.splits.compactMap { $0.contains(itemID) ? $0.removing(itemID) : $0 }
+        window.splits.append(joined)
+        loadPanes(of: window, pair: joined)
+        if window.selectedItemID == itemID {
+            tabs.mirror(window)
+            window.refreshCompositor()
+        } else {
+            tabs.select(itemID, in: window)
+        }
+    }
+
+    /// Takes one pane out of the shown group; a pair separates as a whole.
+    func removeFromGroup(_ itemID: UUID, in window: BrowserWindowState) {
+        guard let group = window.splitPair(containing: itemID) else { return }
+        guard group.itemIDs.count > 2, let rest = group.removing(itemID) else {
+            return separate(pairContaining: itemID, in: window)
+        }
+        let selected = window.selectedItemID
+        window.splits.removeAll { $0 == group }
+        window.splits.append(rest)
+        if selected == itemID, let tabs = browserManager?.tabs {
+            tabs.select(rest.leftItemID, in: window)
+        } else {
+            browserManager?.tabs.mirror(window)
+            window.refreshCompositor()
         }
     }
 
@@ -141,7 +186,7 @@ final class SplitViewManager: ObservableObject {
     /// A pane shows its page, so the sidebar gives it back first.
     private func loadPanes(of window: BrowserWindowState, pair: SplitRecord? = nil) {
         guard let bm = browserManager, let split = pair ?? window.split else { return }
-        for id in [split.leftItemID, split.rightItemID] {
+        for id in split.itemIDs {
             bm.exitSidebarPiP(showing: id)
             if let session = bm.tabs.ensureSession(for: id) {
                 PiPManager.shared.leaveAutomatic(session)

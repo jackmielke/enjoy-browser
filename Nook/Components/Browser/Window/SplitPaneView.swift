@@ -30,6 +30,8 @@ final class SplitPaneView: NSView {
     let content = NSView()
     /// Stacked panes round their inner top or bottom edge instead of a side.
     var vertical = false { didSet { if oldValue != vertical { updateMask() } } }
+    /// Neither first nor last in a group of three or more: inner corners on both sides.
+    var middle = false { didSet { if oldValue != middle { updateMask() } } }
     private let maskLayer = CAShapeLayer()
     private weak var settings: NookSettingsService?
 
@@ -93,6 +95,16 @@ final class SplitPaneView: NSView {
         let radius = NookDesign.Radius.md
         // Toggling the border resizes the pane, so this reruns through setFrameSize.
         let outer = settings?.hideWebContentBorder == true ? 0 : radius
+        if middle {
+            maskLayer.path = TabCompositorWrapper.createUnevenRoundedRectPath(
+                rect: bounds,
+                topLeadingRadius: radius,
+                bottomLeadingRadius: radius,
+                bottomTrailingRadius: radius,
+                topTrailingRadius: vertical ? radius : 0
+            )
+            return
+        }
         if vertical {
             let first = side == .left
             maskLayer.path = TabCompositorWrapper.createUnevenRoundedRectPath(
@@ -156,8 +168,14 @@ private struct SplitPaneButtons: View {
                             help: vertical ? "Side by Side" : "Stack Vertically") {
                 actions?.toggleSplitOrientation(in: windowState)
             }
-            SplitPaneButton(systemImage: "rectangle.split.2x1.slash", help: "Separate Tabs") {
-                actions?.separateSplit(in: windowState)
+            if (windowState.split?.itemIDs.count ?? 0) > 2 {
+                SplitPaneButton(systemImage: "rectangle.portrait.and.arrow.right", help: "Remove from Split") {
+                    actions?.removeFromSplit(itemID, in: windowState)
+                }
+            } else {
+                SplitPaneButton(systemImage: "rectangle.split.2x1.slash", help: "Separate Tabs") {
+                    actions?.separateSplit(in: windowState)
+                }
             }
             SplitPaneButton(systemImage: "xmark", help: "Close Tab") {
                 tabs.close(itemID)

@@ -215,10 +215,16 @@ struct SpaceView: View {
         .animation(NookDesign.Motion.quick, value: left)
     }
 
-    /// Splits the dragged tab with the tab it was dropped on, on the chosen side.
+    /// Splits the dragged tab with the tab it was dropped on, on the chosen side. Dropped on a
+    /// split row, it joins that group at the chosen end.
     private func splitDrop(_ itemID: UUID, onto targetID: UUID, left: Bool) {
         guard itemID != targetID else { return }
-        browserManager.splitManager.addPair(itemID, with: targetID, placeOn: left ? .left : .right, in: windowState)
+        let side: SplitViewManager.Side = left ? .left : .right
+        if windowState.splitPair(containing: targetID) != nil {
+            browserManager.splitManager.addToGroup(itemID, joining: targetID, placeOn: side, in: windowState)
+        } else {
+            browserManager.splitManager.addPair(itemID, with: targetID, placeOn: side, in: windowState)
+        }
     }
 
     private var dropLine: some View {
@@ -231,7 +237,7 @@ struct SpaceView: View {
     @ViewBuilder
     private func rowView(_ row: Row, zone: DropZoneID, split: [SplitPair], isDropTarget: Bool) -> some View {
         if let split = split.first(where: { $0.anchorID == row.id }) {
-            SplitTabRow(left: split.left, right: split.right, zoneID: zone)
+            SplitTabRow(items: split.items, zoneID: zone)
         } else {
             let session = tabs.session(for: row.item.id)
             NookDragSourceView(
@@ -253,22 +259,23 @@ struct SpaceView: View {
     // MARK: - Split
 
     private struct SplitPair {
-        let left: Item
-        let right: Item
-        /// The row the pair is drawn at.
+        /// Every pane's item, first to last; two for a pair, up to four for a group.
+        let items: [Item]
+        /// The row the group is drawn at.
         let anchorID: UUID
 
-        func contains(_ id: UUID) -> Bool { id == left.id || id == right.id }
+        func contains(_ id: UUID) -> Bool { items.contains { $0.id == id } }
     }
 
-    /// The window's split pairs, each anchored at the left tab's row, or the right tab's when the
-    /// left has no visible row (a favorite, or inside a closed folder).
+    /// The window's split groups, each anchored at the first pane's row, or the next pane's when
+    /// that one has no visible row (a favorite, or inside a closed folder).
     private func splitPairs(in rows: [Row]) -> [SplitPair] {
         windowState.splits.compactMap { split in
-            guard let left = tabs.item(split.leftItemID), let right = tabs.item(split.rightItemID),
-                  let anchor = [left.id, right.id].first(where: { id in rows.contains { $0.id == id } })
+            let items = split.itemIDs.compactMap { tabs.item($0) }
+            guard items.count == split.itemIDs.count,
+                  let anchor = items.map(\.id).first(where: { id in rows.contains { $0.id == id } })
             else { return nil }
-            return SplitPair(left: left, right: right, anchorID: anchor)
+            return SplitPair(items: items, anchorID: anchor)
         }
     }
 

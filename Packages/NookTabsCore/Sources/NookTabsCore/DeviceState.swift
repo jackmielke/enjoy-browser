@@ -31,7 +31,9 @@ public struct DeviceState: Codable, Equatable, Sendable {
         for i in windows.indices {
             if let spaceID = windows[i].spaceID, tree.space(spaceID) == nil { windows[i].spaceID = nil }
             windows[i].selectedItemBySpace = windows[i].selectedItemBySpace.filter { tree.space($0.key) != nil && tree.item($0.value) != nil }
-            windows[i].splits.removeAll { tree.item($0.leftItemID) == nil || tree.item($0.rightItemID) == nil }
+            windows[i].splits = windows[i].splits.compactMap { split in
+                split.itemIDs.filter { tree.item($0) == nil }.reduce(Optional(split)) { $0?.removing($1) }
+            }
         }
     }
 }
@@ -97,6 +99,35 @@ public struct SplitRecord: Codable, Hashable, Sendable {
     public var fraction: Double
     /// Stacked top and bottom instead of side by side.
     public var vertical: Bool
+    /// Panes after the second, in order, for a group of three or more.
+    public var moreItemIDs: [UUID] = []
+
+    /// The most panes one group holds.
+    public static let maxPanes = 4
+
+    /// Every pane's item, first to last.
+    public var itemIDs: [UUID] { [leftItemID, rightItemID] + moreItemIDs }
+
+    public func contains(_ itemID: UUID?) -> Bool {
+        guard let itemID else { return false }
+        return itemIDs.contains(itemID)
+    }
+
+    /// The group with `itemIDs` in this order. Nil for fewer than two.
+    public func with(itemIDs ids: [UUID]) -> SplitRecord? {
+        guard ids.count >= 2 else { return nil }
+        var copy = self
+        copy.leftItemID = ids[0]
+        copy.rightItemID = ids[1]
+        copy.moreItemIDs = Array(ids.dropFirst(2))
+        if ids.count != itemIDs.count { copy.fraction = 0.5 }
+        return copy
+    }
+
+    /// The group without `itemID`; nil when that leaves one pane.
+    public func removing(_ itemID: UUID) -> SplitRecord? {
+        with(itemIDs: itemIDs.filter { $0 != itemID })
+    }
 
     public init(leftItemID: UUID, rightItemID: UUID, fraction: Double, vertical: Bool = false) {
         self.leftItemID = leftItemID
@@ -105,7 +136,7 @@ public struct SplitRecord: Codable, Hashable, Sendable {
         self.vertical = vertical
     }
 
-    private enum CodingKeys: String, CodingKey { case leftItemID, rightItemID, fraction, vertical }
+    private enum CodingKeys: String, CodingKey { case leftItemID, rightItemID, fraction, vertical, moreItemIDs }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -114,6 +145,7 @@ public struct SplitRecord: Codable, Hashable, Sendable {
         fraction = try c.decode(Double.self, forKey: .fraction)
         // Files before stacked splits have no `vertical`.
         vertical = try c.decodeIfPresent(Bool.self, forKey: .vertical) ?? false
+        moreItemIDs = try c.decodeIfPresent([UUID].self, forKey: .moreItemIDs) ?? []
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -123,5 +155,7 @@ public struct SplitRecord: Codable, Hashable, Sendable {
         try c.encode(fraction, forKey: .fraction)
         // Written only when set, so a side-by-side pair stays byte-identical for older builds.
         if vertical { try c.encode(vertical, forKey: .vertical) }
+        // An older build reads a group as its first two panes.
+        if !moreItemIDs.isEmpty { try c.encode(moreItemIDs, forKey: .moreItemIDs) }
     }
 }

@@ -110,7 +110,7 @@ extension BrowserManager {
         guard let state = windowRegistry?.windows.values.first(where: { $0.window === nsWindow }) else { return }
         let peek = peekManager.windowId == state.id ? peekManager.page : nil
         let shown = [peek, tabs.selectedSession(in: state)]
-            + [splitManager.leftTabId(for: state.id), splitManager.rightTabId(for: state.id)].map { $0.flatMap(tabs.session(for:)) }
+            + splitManager.paneIDs(for: state.id).map { tabs.session(for: $0) }
         if let view = shown.compactMap({ $0?.webView }).first(where: { $0.fullscreenState != .notInFullscreen }) {
             view.evaluateJavaScript("document.exitFullscreen()")
         } else if peek != nil {

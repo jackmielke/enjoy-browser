@@ -407,7 +407,10 @@ extension TabsController {
             for space in window.recentItemsBySpace.keys {
                 window.recentItemsBySpace[space]?.removeAll { ids.contains($0) }
             }
-            window.splits.removeAll { ids.contains($0.leftItemID) || ids.contains($0.rightItemID) }
+            // A group of three or more keeps its other panes.
+            window.splits = window.splits.compactMap { split in
+                ids.reduce(Optional(split)) { $0?.contains($1) == true ? $0?.removing($1) : $0 }
+            }
             guard let selected = window.selectedItemID, ids.contains(selected), let spaceID = window.spaceID else {
                 for (space, item) in window.selectedItemBySpace where ids.contains(item) {
                     window.selectedItemBySpace[space] = nil

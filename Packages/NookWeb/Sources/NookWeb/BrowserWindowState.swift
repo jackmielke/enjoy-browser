@@ -151,7 +151,7 @@ public class BrowserWindowState {
     /// The pair holding `itemID`, if any.
     public func splitPair(containing itemID: UUID?) -> SplitRecord? {
         guard let itemID else { return nil }
-        return splits.first { $0.leftItemID == itemID || $0.rightItemID == itemID }
+        return splits.first { $0.contains(itemID) }
     }
 
     /// The pair shown now: the one holding the selection. Setting it replaces that pair, adds a
@@ -160,7 +160,7 @@ public class BrowserWindowState {
         get { splitPair(containing: selectedItemID) }
         set {
             let index = selectedItemID.flatMap { id in
-                splits.firstIndex { $0.leftItemID == id || $0.rightItemID == id }
+                splits.firstIndex { $0.contains(id) }
             }
             switch (index, newValue) {
             case let (i?, pair?): splits[i] = pair
@@ -170,8 +170,8 @@ public class BrowserWindowState {
             }
             // A tab sits in one pair only.
             if let pair = newValue {
-                let ids: Set = [pair.leftItemID, pair.rightItemID]
-                splits.removeAll { $0 != pair && (ids.contains($0.leftItemID) || ids.contains($0.rightItemID)) }
+                let ids = Set(pair.itemIDs)
+                splits.removeAll { $0 != pair && $0.itemIDs.contains(where: ids.contains) }
             }
         }
     }
