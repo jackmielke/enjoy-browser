@@ -3,8 +3,8 @@ import SwiftUI
 import NookTabsCore
 import NookWeb
 
-/// Split view per window. The pair lives on `BrowserWindowState.split` (item ids, saved with the
-/// window); the active side is whichever pane the window selects. Only the drag preview state is
+/// Split view per window. Pairs live on `BrowserWindowState.splits` (item ids, saved with the
+/// window); the shown pair is the one holding the selection, and the active side is whichever pane the window selects. Only the drag preview state is
 /// kept here.
 @MainActor
 final class SplitViewManager: ObservableObject {
@@ -75,6 +75,23 @@ final class SplitViewManager: ObservableObject {
 
     // MARK: - Entering and Leaving
 
+    /// Starts a new pair of `itemID` and `targetID`, leaving the window's other pairs alone.
+    /// Either tab leaves the pair it was in. The target becomes the selection.
+    func addPair(_ itemID: UUID, with targetID: UUID, placeOn side: Side, in window: BrowserWindowState) {
+        guard let tabs = browserManager?.tabs, itemID != targetID,
+              tabs.item(itemID) != nil, tabs.item(targetID) != nil else { return }
+        window.splits.removeAll { [$0.leftItemID, $0.rightItemID].contains { $0 == itemID || $0 == targetID } }
+        let (left, right) = side == .left ? (itemID, targetID) : (targetID, itemID)
+        window.splits.append(SplitRecord(leftItemID: left, rightItemID: right, fraction: 0.5))
+        loadPanes(of: window, pair: window.splits.last)
+        if window.selectedItemID == targetID {
+            tabs.mirror(window)
+            window.refreshCompositor()
+        } else {
+            tabs.select(targetID, in: window)
+        }
+    }
+
     /// Puts `itemID` on `side`. Outside a split it pairs with the window's selection, which stays
     /// selected; inside a split it replaces that pane and becomes the selection.
     func enterSplit(with itemID: UUID, placeOn side: Side = .right, in window: BrowserWindowState) {
@@ -99,8 +116,8 @@ final class SplitViewManager: ObservableObject {
     }
 
     /// A pane shows its page, so the sidebar gives it back first.
-    private func loadPanes(of window: BrowserWindowState) {
-        guard let bm = browserManager, let split = window.split else { return }
+    private func loadPanes(of window: BrowserWindowState, pair: SplitRecord? = nil) {
+        guard let bm = browserManager, let split = pair ?? window.split else { return }
         for id in [split.leftItemID, split.rightItemID] {
             bm.exitSidebarPiP(showing: id)
             if let session = bm.tabs.ensureSession(for: id) {
@@ -128,6 +145,16 @@ final class SplitViewManager: ObservableObject {
     /// Ends the split and keeps both tabs open. The active pane stays selected.
     func separate(in window: BrowserWindowState) {
         exitSplit(keep: activeSide(for: window.id) ?? .left, for: window.id)
+    }
+
+    /// Ends the pair holding `itemID`. A pair not on screen just goes; the shown one separates
+    /// as above.
+    func separate(pairContaining itemID: UUID, in window: BrowserWindowState) {
+        guard let pair = window.splitPair(containing: itemID) else { return }
+        if pair == window.split { return separate(in: window) }
+        window.splits.removeAll { $0 == pair }
+        browserManager?.tabs.mirror(window)
+        window.refreshCompositor()
     }
 
     func cleanupWindow(_ windowId: UUID) {

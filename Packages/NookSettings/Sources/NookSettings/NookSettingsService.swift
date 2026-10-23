@@ -468,7 +468,7 @@ public final class NookSettingsService {
             tabOrganizerEnabledKey: false,
             autoRenamePinnedTabsKey: true,
             sponsorBlockEnabledKey: false,
-            autoPictureInPictureKey: false,
+            autoPictureInPictureKey: true,
         ])
 
         // Initialize properties from UserDefaults

@@ -26,6 +26,8 @@ extension TabsController {
         let row = rows[index]
         guard row.item.id != itemID else { return }
         switch position.placement {
+        case .splitLeft, .splitRight:
+            return // SpaceView handles split drops.
         case .into:
             drop(itemID, section: section, rows: rows, index: index, intoFolder: true)
         case .before:

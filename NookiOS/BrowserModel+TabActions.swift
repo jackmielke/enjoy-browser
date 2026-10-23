@@ -21,6 +21,7 @@ extension BrowserModel: TabActions {
     }
 
     func separateSplit(in window: BrowserWindowState) {}
+    func separateSplit(containing itemID: UUID, in window: BrowserWindowState) {}
 
     func editPinnedURL(url: URL, title: String, onSave: @escaping (URL) -> Void) {
         present(.editPinnedURL(url: url, title: title, onSave: onSave))

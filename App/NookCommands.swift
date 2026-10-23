@@ -93,12 +93,30 @@ struct NookCommands: Commands {
                     )
                 )
             }
+            Button("Import Arc Logins") {
+                Task {
+                    // Each space has its own store, so every space gets the cookies.
+                    let tabs = browserManager.tabs
+                    let dataStores: [WKWebsiteDataStore] = tabs.orderedSpaces.compactMap { tabs.profile(forSpace: $0.id)?.dataStore }
+                        + [WKWebsiteDataStore.default()]
+                    let alert = NSAlert()
+                    do {
+                        let result = try await ArcCookieImporter.importCookies(into: dataStores)
+                        alert.messageText = "Imported \(result.imported) cookies from Arc"
+                        alert.informativeText = "Reload open tabs to see yourself signed in."
+                    } catch {
+                        alert.messageText = "Arc import failed"
+                        alert.informativeText = error.localizedDescription
+                    }
+                    alert.runModal()
+                }
+            }
         }
 
         // Replace the standard Quit menu item to route through showQuitDialog(),
         // which respects the "warn before quitting" setting
         CommandGroup(replacing: .appTermination) {
-            Button("Quit Nook") {
+            Button("Quit Enjoy") {
                 browserManager.showQuitDialog()
             }
             .keyboardShortcut("q", modifiers: .command)
@@ -107,7 +125,7 @@ struct NookCommands: Commands {
         // App Menu Section (under Nook)
         CommandGroup(after: .appInfo) {
             Divider()
-            Button("Make Nook Default Browser") {
+            Button("Make Enjoy Default Browser") {
                 browserManager.setAsDefaultBrowser()
             }
 

@@ -194,14 +194,8 @@ extension BrowserManager: TabEventObserver {
         guard let webView = getWebView(for: previous.itemID, in: windowState.id) ?? previous.assignedWebView
         else { return }
 
-        // No sidebar means nothing to anchor to, so fall back to the system PiP window.
-        guard windowState.isSidebarVisible, let controller = windowState.sidebarPiPController else {
-            PiPManager.shared.enterAutomatically(previous, webView: webView, screened: true)
-            return
-        }
-        controller.enter(session: previous, webView: webView, automatic: true) {
-            PiPManager.shared.enterAutomatically(previous, webView: webView, screened: true)
-        }
+        // Like Arc: the video floats in the system window, over every app and Space.
+        PiPManager.shared.enterAutomatically(previous, webView: webView, screened: true)
     }
 
     /// Ends any window's sidebar picture-in-picture of `itemID`.

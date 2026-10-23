@@ -33,6 +33,16 @@ extension BrowserManager {
         }
 
         importTabs(result.topTabs.map(\.url), into: .favorites(spaceID: targetSpace), window: window)
+
+        let history = await Task.detached { parseArcHistory() }.value
+        if !history.isEmpty {
+            let profileId = historyManager.currentProfileId
+            historyManager.importVisits(history.compactMap { entry in
+                guard let url = URL(string: entry.url) else { return nil }
+                return HistoryVisit(url: url, title: entry.title, timestamp: entry.visitDate,
+                                    tabId: nil, profileId: profileId)
+            })
+        }
     }
 
     func importDiaData() async {

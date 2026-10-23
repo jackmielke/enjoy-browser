@@ -6,6 +6,7 @@
 //  Created by Maciek Bagiński on 23/09/2025.
 //
 
+import AppKit
 import SwiftUI
 import NookDesign
 import NookWeb
@@ -38,6 +39,45 @@ struct SidebarMenu: View {
         }
         .frame(maxWidth: .infinity)
         .ignoresSafeArea()
+        .onAppear(perform: startSwipeMonitor)
+        .onDisappear(perform: stopSwipeMonitor)
+    }
+
+    // MARK: - Swipe Back
+
+    @State private var swipeMonitor: Any?
+    @State private var swipeDistance: CGFloat = 0
+    private let swipeThreshold: CGFloat = 60
+
+    /// A two-finger horizontal swipe anywhere in the window closes the menu, like the Back button.
+    private func startSwipeMonitor() {
+        guard swipeMonitor == nil else { return }
+        swipeMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+            guard windowState.isSidebarMenuVisible, event.hasPreciseScrollingDeltas else { return event }
+            if event.phase == .began { swipeDistance = 0 }
+            guard abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) else { return event }
+            swipeDistance += event.scrollingDeltaX
+            if abs(swipeDistance) > swipeThreshold {
+                swipeDistance = 0
+                close()
+                return nil
+            }
+            return event
+        }
+    }
+
+    private func stopSwipeMonitor() {
+        if let swipeMonitor { NSEvent.removeMonitor(swipeMonitor) }
+        swipeMonitor = nil
+    }
+
+    private func close() {
+        withAnimation(NookDesign.Motion.standard) {
+            windowState.isSidebarMenuVisible = false
+            let restoredWidth = windowState.savedSidebarWidth
+            windowState.sidebarWidth = restoredWidth
+            windowState.sidebarContentWidth = max(restoredWidth - 16, 0)
+        }
     }
 
     var tabs: some View{
@@ -67,14 +107,7 @@ struct SidebarMenu: View {
             
             Spacer()
             HStack {
-                Button("Back", systemImage: "arrow.backward") {
-                    withAnimation(NookDesign.Motion.standard) {
-                        windowState.isSidebarMenuVisible = false
-                        let restoredWidth = windowState.savedSidebarWidth
-                        windowState.sidebarWidth = restoredWidth
-                        windowState.sidebarContentWidth = max(restoredWidth - 16, 0)
-                    }
-                }
+                Button("Back", systemImage: "arrow.backward") { close() }
                 .nookIconButtons()
                 Spacer()
             }

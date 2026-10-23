@@ -145,8 +145,36 @@ public class BrowserWindowState {
         spaceID.flatMap { selectedItemBySpace[$0] }
     }
 
-    /// The split pair shown in this window, if any.
-    public var split: SplitRecord?
+    /// Every split pair in this window. A tab belongs to at most one pair.
+    public var splits: [SplitRecord] = []
+
+    /// The pair holding `itemID`, if any.
+    public func splitPair(containing itemID: UUID?) -> SplitRecord? {
+        guard let itemID else { return nil }
+        return splits.first { $0.leftItemID == itemID || $0.rightItemID == itemID }
+    }
+
+    /// The pair shown now: the one holding the selection. Setting it replaces that pair, adds a
+    /// new one when the selection is in none, and nil removes it.
+    public var split: SplitRecord? {
+        get { splitPair(containing: selectedItemID) }
+        set {
+            let index = selectedItemID.flatMap { id in
+                splits.firstIndex { $0.leftItemID == id || $0.rightItemID == id }
+            }
+            switch (index, newValue) {
+            case let (i?, pair?): splits[i] = pair
+            case let (i?, nil): splits.remove(at: i)
+            case let (nil, pair?): splits.append(pair)
+            case (nil, nil): break
+            }
+            // A tab sits in one pair only.
+            if let pair = newValue {
+                let ids: Set = [pair.leftItemID, pair.rightItemID]
+                splits.removeAll { $0 != pair && (ids.contains($0.leftItemID) || ids.contains($0.rightItemID)) }
+            }
+        }
+    }
 
     /// A private window's in-memory tree: one temporary space. Never saved. nil for regular windows.
     public var privateTree: TabTree?

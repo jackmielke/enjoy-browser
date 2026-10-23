@@ -31,9 +31,7 @@ public struct DeviceState: Codable, Equatable, Sendable {
         for i in windows.indices {
             if let spaceID = windows[i].spaceID, tree.space(spaceID) == nil { windows[i].spaceID = nil }
             windows[i].selectedItemBySpace = windows[i].selectedItemBySpace.filter { tree.space($0.key) != nil && tree.item($0.value) != nil }
-            if let split = windows[i].split, tree.item(split.leftItemID) == nil || tree.item(split.rightItemID) == nil {
-                windows[i].split = nil
-            }
+            windows[i].splits.removeAll { tree.item($0.leftItemID) == nil || tree.item($0.rightItemID) == nil }
         }
     }
 }
@@ -52,16 +50,41 @@ public struct WindowRecord: Codable, Hashable, Sendable, Identifiable {
     public var id: UUID
     public var spaceID: UUID?
     public var selectedItemBySpace: [UUID: UUID]
-    public var split: SplitRecord?
+    public var splits: [SplitRecord]
     /// `NSStringFromRect` of the window frame, restored by the app.
     public var frame: String?
 
-    public init(id: UUID = UUID(), spaceID: UUID? = nil, selectedItemBySpace: [UUID: UUID] = [:], split: SplitRecord? = nil, frame: String? = nil) {
+    public init(id: UUID = UUID(), spaceID: UUID? = nil, selectedItemBySpace: [UUID: UUID] = [:], splits: [SplitRecord] = [], frame: String? = nil) {
         self.id = id
         self.spaceID = spaceID
         self.selectedItemBySpace = selectedItemBySpace
-        self.split = split
+        self.splits = splits
         self.frame = frame
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, spaceID, selectedItemBySpace, splits, split, frame }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        spaceID = try c.decodeIfPresent(UUID.self, forKey: .spaceID)
+        selectedItemBySpace = try c.decodeIfPresent([UUID: UUID].self, forKey: .selectedItemBySpace) ?? [:]
+        // Files before multiple splits saved one optional `split`.
+        if let list = try c.decodeIfPresent([SplitRecord].self, forKey: .splits) {
+            splits = list
+        } else {
+            splits = (try c.decodeIfPresent(SplitRecord.self, forKey: .split)).map { [$0] } ?? []
+        }
+        frame = try c.decodeIfPresent(String.self, forKey: .frame)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encodeIfPresent(spaceID, forKey: .spaceID)
+        try c.encode(selectedItemBySpace, forKey: .selectedItemBySpace)
+        try c.encode(splits, forKey: .splits)
+        try c.encodeIfPresent(frame, forKey: .frame)
     }
 }
 

@@ -31,6 +31,9 @@ struct SidebarMenuDownloadsTab: View {
         let downloads = filteredDownloads
         ScrollView {
             LazyVStack(spacing: NookDesign.Spacing.rowGap) {
+                if text.isEmpty {
+                    RecentFilesSection()
+                }
                 if downloads.isEmpty && !text.isEmpty {
                     VStack(spacing: NookDesign.Spacing.md) {
                         Image(systemName: "magnifyingglass")

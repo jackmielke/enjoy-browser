@@ -42,10 +42,9 @@ public struct TabContextMenu: View {
         if let item = tabs.item(itemID) {
             let section = tabs.section(of: itemID)
             Group {
-                if let windowState, let split = windowState.split,
-                   split.leftItemID == itemID || split.rightItemID == itemID {
+                if let windowState, windowState.splitPair(containing: itemID) != nil {
                     Button {
-                        actions?.separateSplit(in: windowState)
+                        actions?.separateSplit(containing: itemID, in: windowState)
                     } label: {
                         Label("Separate Tabs", systemImage: "rectangle.split.2x1.slash")
                     }

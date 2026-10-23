@@ -407,9 +407,7 @@ extension TabsController {
             for space in window.recentItemsBySpace.keys {
                 window.recentItemsBySpace[space]?.removeAll { ids.contains($0) }
             }
-            if let split = window.split, ids.contains(split.leftItemID) || ids.contains(split.rightItemID) {
-                window.split = nil
-            }
+            window.splits.removeAll { ids.contains($0.leftItemID) || ids.contains($0.rightItemID) }
             guard let selected = window.selectedItemID, ids.contains(selected), let spaceID = window.spaceID else {
                 for (space, item) in window.selectedItemBySpace where ids.contains(item) {
                     window.selectedItemBySpace[space] = nil

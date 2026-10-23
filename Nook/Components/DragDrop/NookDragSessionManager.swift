@@ -17,7 +17,11 @@ import NookUI
 
 /// Where a drop would land inside a zone.
 struct DropPosition: Equatable {
-    enum Placement: Equatable { case before, after, into }
+    enum Placement: Equatable {
+        case before, after, into
+        /// Over the middle of a tab row: split view with the dragged tab on that side.
+        case splitLeft, splitRight
+    }
     let zone: DropZoneID
     /// Row or tile index. For rows, `before`/`after`/`into` refer to the row at `index`;
     /// `index == rows.count` with `.before` means below every row.
@@ -286,8 +290,12 @@ final class NookDragSessionManager: ObservableObject {
             let placement: DropPosition.Placement
             if rows[index].item.isFolder {
                 placement = fraction < 1.0 / 3 ? .before : (fraction > 2.0 / 3 ? .after : .into)
+            } else if fraction < 0.25 {
+                placement = .before
+            } else if fraction > 0.75 {
+                placement = .after
             } else {
-                placement = fraction < 0.5 ? .before : .after
+                placement = point.x < width / 2 ? .splitLeft : .splitRight
             }
             return DropPosition(zone: zone, index: index, placement: placement)
         }
@@ -301,7 +309,7 @@ final class NookDragSessionManager: ObservableObject {
         let row = rows[position.index]
         switch position.placement {
         case .into: return row.depth + 1
-        case .before: return row.depth
+        case .before, .splitLeft, .splitRight: return row.depth
         case .after:
             let next = position.index + 1
             return next < rows.count && rows[next].depth > row.depth ? rows[next].depth : row.depth

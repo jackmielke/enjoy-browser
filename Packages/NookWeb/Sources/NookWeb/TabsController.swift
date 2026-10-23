@@ -641,7 +641,7 @@ public final class TabsController {
             let record = device.windows[index]
             window.spaceID = record.spaceID.flatMap { tree.space($0)?.id }
             window.selectedItemBySpace = record.selectedItemBySpace.filter { tree.item($0.value) != nil }
-            window.split = record.split
+            window.splits = record.splits
             window.pendingFrame = record.frame
             window.applyPendingFrame()
             device.windows[index].id = window.id
@@ -686,7 +686,7 @@ public final class TabsController {
         let frame = window.windowHandle?.frameString ?? device.windows.first { $0.id == window.id }?.frame
         let record = WindowRecord(
             id: window.id, spaceID: window.spaceID, selectedItemBySpace: window.selectedItemBySpace,
-            split: window.split, frame: frame)
+            splits: window.splits, frame: frame)
         if let index = device.windows.firstIndex(where: { $0.id == window.id }) {
             guard device.windows[index] != record else { return }
             device.windows[index] = record

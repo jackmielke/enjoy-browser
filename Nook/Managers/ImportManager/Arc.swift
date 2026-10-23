@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import SQLite3
 
 // MARK: - JSON Models
 struct SidebarData: Codable {
@@ -445,4 +446,42 @@ private func findSpaceContext(
 ) -> String? {
     guard let parentID = parentID else { return nil }
     return containerToSpaceMap[parentID]
+}
+
+// MARK: - History
+
+/// Reads every Arc profile's `History` database, one entry per page with its last visit.
+func parseArcHistory() -> [SafariImportHistoryEntry] {
+    let userData = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/Arc/User Data")
+    let profiles = ((try? FileManager.default.contentsOfDirectory(atPath: userData.path)) ?? [])
+        .filter { $0 == "Default" || $0.hasPrefix("Profile ") }
+
+    var entries: [SafariImportHistoryEntry] = []
+    for profile in profiles {
+        let file = userData.appendingPathComponent(profile).appendingPathComponent("History")
+        guard FileManager.default.fileExists(atPath: file.path) else { continue }
+        // Arc keeps the file locked while running; immutable mode reads it anyway.
+        let uri = "file:\(file.path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? file.path)?immutable=1"
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, nil) == SQLITE_OK else {
+            sqlite3_close(db)
+            continue
+        }
+        defer { sqlite3_close(db) }
+        var statement: OpaquePointer?
+        let sql = "SELECT url, title, visit_count, last_visit_time FROM urls WHERE hidden = 0 AND last_visit_time > 0"
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { continue }
+        defer { sqlite3_finalize(statement) }
+        while sqlite3_step(statement) == SQLITE_ROW {
+            let url = sqlite3_column_text(statement, 0).map { String(cString: $0) } ?? ""
+            guard url.hasPrefix("http") else { continue }
+            let title = sqlite3_column_text(statement, 1).map { String(cString: $0) } ?? ""
+            // Chromium time: microseconds since 1601.
+            let visit = Date(timeIntervalSince1970: Double(sqlite3_column_int64(statement, 3)) / 1_000_000 - 11_644_473_600)
+            entries.append(SafariImportHistoryEntry(url: url, title: title, visitDate: visit,
+                                                    visitCount: Int(sqlite3_column_int(statement, 2))))
+        }
+    }
+    return entries
 }

@@ -23,6 +23,10 @@ extension BrowserManager: TabActions {
         splitManager.separate(in: window)
     }
 
+    func separateSplit(containing itemID: UUID, in window: BrowserWindowState) {
+        splitManager.separate(pairContaining: itemID, in: window)
+    }
+
     func editPinnedURL(url: URL, title: String, onSave: @escaping (URL) -> Void) {
         dialogManager.showDialog(
             EditPinnedURLDialog(
