@@ -475,9 +475,29 @@ private final class TrafficLightsView: NSView {
         apply()
     }
 
+    /// Fades the buttons with the chrome they sit in (the sidebar, or the auto-hiding tab bar
+    /// sliding in) instead of popping. Full-screen exit still hides them at once.
     private func apply() {
-        for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            window?.standardWindowButton(type)?.isHidden = !visible || exitingFullScreen
+        let shown = visible && !exitingFullScreen
+        let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton]
+            .compactMap { window?.standardWindowButton($0) }
+        guard window?.isVisible == true, !exitingFullScreen else {
+            buttons.forEach { $0.alphaValue = 1; $0.isHidden = !shown }
+            return
+        }
+        if shown {
+            buttons.forEach { if $0.isHidden { $0.alphaValue = 0; $0.isHidden = false } }
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = NookDesign.Motion.standardDuration
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            buttons.forEach { $0.animator().alphaValue = shown ? 1 : 0 }
+        } completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                // A show that arrived during the fade wins.
+                guard let self, !(self.visible && !self.exitingFullScreen) else { return }
+                buttons.forEach { $0.isHidden = true; $0.alphaValue = 1 }
+            }
         }
     }
 }
