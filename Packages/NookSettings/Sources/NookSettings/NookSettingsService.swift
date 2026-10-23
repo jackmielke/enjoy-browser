@@ -49,6 +49,7 @@ public final class NookSettingsService {
     private let siteSearchEntriesKey = "settings.siteSearchEntries"
     private let didFinishOnboardingKey = "settings.didFinishOnboarding"
     private let tabLayoutKey = "settings.tabLayout"
+    private let autoHideTabBarKey = "settings.autoHideTabBar"
     private let customSearchEnginesKey = "settings.customSearchEngines"
     private let appearanceModeKey = "settings.appearanceMode"
     private let pinnedExtensionIDsKey = "settings.pinnedExtensionIDs"
@@ -345,6 +346,14 @@ public final class NookSettingsService {
         }
     }
     
+    /// With tabs at the top of the window, the tab bar slides away until the pointer reaches
+    /// the window's top edge.
+    public var autoHideTabBar: Bool {
+        didSet {
+            userDefaults.set(autoHideTabBar, forKey: autoHideTabBarKey)
+        }
+    }
+
     public var tabLayout: TabLayout {
         didSet {
             userDefaults.set(tabLayout.rawValue, forKey: tabLayoutKey)
@@ -473,6 +482,7 @@ public final class NookSettingsService {
             hideWebContentBorderKey: false,
             didFinishOnboardingKey: false,
             tabLayoutKey: TabLayout.sidebar.rawValue,
+            autoHideTabBarKey: false,
             appearanceModeKey: AppearanceMode.system.rawValue,
             tabOrganizerEnabledKey: false,
             autoRenamePinnedTabsKey: true,
@@ -574,6 +584,7 @@ public final class NookSettingsService {
         self.showLinkStatusBar = userDefaults.bool(forKey: showLinkStatusBarKey)
         self.favoritePreviews = userDefaults.bool(forKey: favoritePreviewsKey)
         self.hideWebContentBorder = userDefaults.bool(forKey: hideWebContentBorderKey)
+        self.autoHideTabBar = userDefaults.bool(forKey: autoHideTabBarKey)
         self.tabLayout = TabLayout(rawValue: userDefaults.string(forKey: tabLayoutKey) ?? TabLayout.sidebar.rawValue) ?? .sidebar
         self.appearanceMode = AppearanceMode(rawValue: userDefaults.string(forKey: appearanceModeKey) ?? AppearanceMode.system.rawValue) ?? .system
         self.didFinishOnboarding = userDefaults.bool(forKey: didFinishOnboardingKey)

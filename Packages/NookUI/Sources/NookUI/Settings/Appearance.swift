@@ -30,6 +30,14 @@ public struct SettingsAppearanceTab: View {
             // floating URL bar, and a hover preview. None has a touch meaning.
             #if os(macOS)
             Section("Layout") {
+                Picker("Tabs", selection: $settings.tabLayout) {
+                    ForEach(TabLayout.allCases) { layout in
+                        Text(layout.displayName).tag(layout)
+                    }
+                }
+                if settings.tabLayout == .topOfWindow {
+                    Toggle("Hide tab bar until the pointer reaches the top", isOn: $settings.autoHideTabBar)
+                }
                 Picker("Sidebar Position", selection: $settings.sidebarPosition) {
                     ForEach(SidebarPosition.allCases) { provider in
                         Text(provider.displayName).tag(provider)

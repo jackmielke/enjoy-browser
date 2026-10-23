@@ -26,6 +26,14 @@ struct WindowView: View {
     @Environment(\.nookSettings) var nookSettings
     @Environment(\.openSettings) private var openSettings
     @StateObject private var hoverSidebarManager = HoverSidebarManager()
+    /// Tabs at the top with auto-hide: whether the tab bar is slid in.
+    @State private var tabBarRevealed = false
+    @State private var tabBarHide: Task<Void, Never>?
+
+    private var horizontalTabs: Bool { nookSettings.tabLayout == .topOfWindow && !windowState.isIncognito }
+    private var floatingTabBar: Bool { horizontalTabs && nookSettings.autoHideTabBar }
+    /// The docked sidebar is on screen: toggled on, and tabs are not at the top.
+    private var sidebarShown: Bool { windowState.isSidebarVisible && !horizontalTabs }
     @Environment(\.colorScheme) var colorScheme
 
     var body: some View {
@@ -39,7 +47,19 @@ struct WindowView: View {
                     .disabled(windowState.spaceID.flatMap { tabs.space($0) } == nil)
                 }
 
-            SidebarWebViewStack()
+            VStack(spacing: 0) {
+                if horizontalTabs && !floatingTabBar {
+                    TopTabStrip()
+                        .environment(commandPalette)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+                SidebarWebViewStack()
+            }
+            .animation(NookDesign.Motion.standard, value: horizontalTabs && !floatingTabBar)
+
+            if floatingTabBar {
+                FloatingTabBar()
+            }
 
             // Hover-reveal Sidebar overlay (slides in over web content)
             SidebarHoverOverlayView()
@@ -58,7 +78,9 @@ struct WindowView: View {
 
         }
         // The window buttons sit in the sidebar's header, so they come and go with it.
-        .background(TrafficLights(visible: windowState.isSidebarVisible || hoverSidebarManager.isOverlayVisible))
+        .background(TrafficLights(visible: horizontalTabs
+            ? (!floatingTabBar || tabBarRevealed)
+            : (windowState.isSidebarVisible || hoverSidebarManager.isOverlayVisible)))
         .overlayPreferenceValue(DownloadsButtonAnchorKey.self) { anchor in
             DownloadFlightOverlay(target: anchor)
                 .zIndex(8000)
@@ -217,11 +239,57 @@ struct WindowView: View {
             .animation(NookDesign.Motion.standard, value: isActive)
     }
 
+    /// The auto-hiding tab bar: a thin hot zone along the top edge slides it in over the page,
+    /// and it slides out a moment after the pointer leaves. Offset and opacity only, never a
+    /// layout change, so the page underneath never jumps.
+    @ViewBuilder
+    private func FloatingTabBar() -> some View {
+        let accent = browserManager.gradientColorManager.accentColor
+        VStack(spacing: 0) {
+            ZStack(alignment: .top) {
+                Color.clear
+                    .frame(height: NookDesign.Spacing.xs)
+                    .contentShape(Rectangle())
+                    .onHoverTracking { if $0 { revealTabBar() } }
+                TopTabStrip()
+                    .environment(commandPalette)
+                    .background(browserManager.gradientColorManager.containerGradient(accent: accent, isActive: true))
+                    .overlay(alignment: .bottom) {
+                        Rectangle().fill(NookDesign.Surface.hairline).frame(height: NookDesign.Size.hairlineWidth)
+                    }
+                    .nookElevation(tabBarRevealed ? .floating : .flat)
+                    .offset(y: tabBarRevealed ? 0 : -NookDesign.Spacing.sidebarTop - NookDesign.Spacing.lg)
+                    .opacity(tabBarRevealed ? 1 : 0)
+                    .allowsHitTesting(tabBarRevealed)
+                    .onHoverTracking { hovering in
+                        if hovering { revealTabBar() } else { scheduleTabBarHide() }
+                    }
+            }
+            Spacer(minLength: 0)
+        }
+        .animation(NookDesign.Motion.standard, value: tabBarRevealed)
+        .zIndex(5000)
+    }
+
+    private func revealTabBar() {
+        tabBarHide?.cancel()
+        tabBarRevealed = true
+    }
+
+    private func scheduleTabBarHide() {
+        tabBarHide?.cancel()
+        tabBarHide = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled else { return }
+            tabBarRevealed = false
+        }
+    }
+
     @ViewBuilder
     private func SidebarWebViewStack() -> some View {
         let aiVisible = windowState.isSidebarAIChatVisible
         let aiAppearsOnTrailingEdge = nookSettings.sidebarPosition == .left
-        let sidebarVisible = windowState.isSidebarVisible
+        let sidebarVisible = sidebarShown
         let sidebarOnRight = nookSettings.sidebarPosition == .right
         let sidebarOnLeft = nookSettings.sidebarPosition == .left
         let bordered = !nookSettings.hideWebContentBorder
@@ -249,7 +317,7 @@ struct WindowView: View {
 
     @ViewBuilder
     private func SpacesSidebar() -> some View {
-        if windowState.isSidebarVisible {
+        if sidebarShown {
             SpacesSideBarView()
                 .frame(width: windowState.sidebarWidth)
                 .overlay(alignment: nookSettings.sidebarPosition == .left ? .trailing : .leading) {
