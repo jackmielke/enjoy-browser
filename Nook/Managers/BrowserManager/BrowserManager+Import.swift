@@ -19,9 +19,15 @@ extension BrowserManager {
         for space in result.spaces {
             guard let spaceID = tabs.createSpace(
                 name: space.title, icon: space.emoji ?? "person.fill",
-                accentHex: "#7C7C7C", after: lastSpace
+                accentHex: space.theme?.accentHex ?? "#7C7C7C", after: lastSpace
             ) else { continue }
             lastSpace = spaceID
+            if let theme = space.theme, theme.secondHex != nil || theme.intensity != nil {
+                tabs.setSpaceTheme(spaceID, theme: SpaceTheme(
+                    secondHex: theme.secondHex,
+                    intensity: theme.intensity ?? SpaceTheme.defaultIntensity
+                ))
+            }
 
             importTabs(space.unpinnedTabs.map(\.url), into: .tabs(spaceID: spaceID), window: window)
             // Folders are opened first so pinned tabs end up above them.

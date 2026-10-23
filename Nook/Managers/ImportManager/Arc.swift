@@ -246,7 +246,10 @@ struct ArcSpace {
     let pinnedTabs: [ArcTab]
     let unpinnedTabs: [ArcTab]
     let folders: [ArcFolder]
+    /// The space's colors from Arc's window theme, when it has one.
+    var theme: ArcSpaceTheme? = nil
 }
+
 
 struct ArcTab {
     let id: String
@@ -268,6 +271,7 @@ struct ArcFolder {
 func parseArcSidebarData(from fileURL: URL) throws -> ArcImportResult {
     let data = try Data(contentsOf: fileURL)
     let sidebarData = try JSONDecoder().decode(SidebarData.self, from: data)
+    let themes = parseArcSpaceThemes(from: data)
     
     var spacesDict: [String: (id: String, title: String, icon: String?, emoji: String?, containerIDs: [String]?)] = [:]
     var allItems: [String: SidebarItem] = [:]
@@ -425,7 +429,8 @@ func parseArcSidebarData(from fileURL: URL) throws -> ArcImportResult {
             emoji: spaceInfo.emoji,
             pinnedTabs: pinnedTabs,
             unpinnedTabs: unpinnedTabs,
-            folders: spaceFolders
+            folders: spaceFolders,
+            theme: themes[spaceInfo.id]
         )
         
         arcSpaces.append(arcSpace)
