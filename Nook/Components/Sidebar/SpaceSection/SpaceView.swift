@@ -134,6 +134,14 @@ struct SpaceView: View {
                     }
                 }
                 .animation(NookDesign.Motion.quick, value: draggedID)
+                // Spring-loaded folders: holding a drag over a closed folder opens it.
+                .task(id: springLoadTarget(position, rows: rows)) {
+                    guard let folderID = springLoadTarget(position, rows: rows) else { return }
+                    try? await Task.sleep(for: Self.springLoadDelay)
+                    guard !Task.isCancelled, !tabs.isOpen(folder: folderID) else { return }
+                    withAnimation(NookDesign.Motion.spring) { tabs.toggleFolder(folderID) }
+                    Haptics.alignment()
+                }
 
                 if allRows.isEmpty, !showsTail {
                     emptySectionSlot(isActive: dragSession.activeZone == zone)
@@ -157,6 +165,16 @@ struct SpaceView: View {
                 }
             }
         }
+    }
+
+    private static let springLoadDelay = Duration.milliseconds(650)
+
+    /// The closed folder (or trail parent) a drag is hovering into, if any.
+    private func springLoadTarget(_ position: DropPosition?, rows: [Row]) -> UUID? {
+        guard let position, position.placement == .into, rows.indices.contains(position.index) else { return nil }
+        let row = rows[position.index]
+        guard row.item.isFolder || row.hasChildren, !tabs.isOpen(folder: row.item.id) else { return nil }
+        return row.item.id
     }
 
     private func emptySectionSlot(isActive: Bool) -> some View {
