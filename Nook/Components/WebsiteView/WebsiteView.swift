@@ -294,159 +294,93 @@ struct WebsiteView: View {
 }
 
 // MARK: - Split Preview Overlay
+/// The drop cards over the page while a tab is dragged: sides split side by side, top and
+/// bottom split stacked. Layout and hit-testing share `SplitDropLayout`.
 private struct SplitPreviewOverlay: View {
     @EnvironmentObject var splitManager: SplitViewManager
     @EnvironmentObject var browserManager: BrowserManager
     @Environment(BrowserWindowState.self) private var windowState
-    
+
     var body: some View {
         GeometryReader { geometry in
             let splitState = splitManager.getSplitState(for: windowState.id)
-            let previewSide = splitState.previewSide
-            let dragLocation = splitState.dragLocation
-            let cardPadding: CGFloat = 20
-            let cardWidth: CGFloat = 315
-            let cardHeight: CGFloat = 522
-            
-            HStack(spacing: 0) {
-                // Left card - vertically centered with magnetic effect
-                VStack {
-                    Spacer()
+            ZStack(alignment: .topLeading) {
+                ForEach(SplitDropLayout.frames(in: geometry.size), id: \.edge) { card in
                     MagneticCardView(
-                        side: .left,
-                        icon: "rectangle.lefthalf.filled",
-                        text: splitState.isSplit ? "Replace left split" : "Add left split",
-                        isTabHovered: previewSide == .left,
-                        dragLocation: dragLocation,
-                        cardFrame: CGRect(
-                            x: cardPadding,
-                            y: (geometry.size.height - cardHeight) / 2,
-                            width: cardWidth,
-                            height: cardHeight
-                        ),
+                        edge: card.edge,
+                        icon: Self.icon(card.edge),
+                        text: Self.text(card.edge, isSplit: splitState.isSplit),
+                        dragLocation: splitState.dragLocation,
+                        cardFrame: card.rect,
                         geometry: geometry,
                         accentColor: browserManager.gradientColorManager.accentColor
                     )
-                    Spacer()
+                    .position(x: card.rect.midX, y: card.rect.midY)
                 }
-                .padding(.leading, cardPadding)
-                
-                Spacer()
-                
-                // Right card - vertically centered with magnetic effect
-                VStack {
-                    Spacer()
-                    MagneticCardView(
-                        side: .right,
-                        icon: "rectangle.righthalf.filled",
-                        text: splitState.isSplit ? "Replace right split" : "Add right split",
-                        isTabHovered: previewSide == .right,
-                        dragLocation: dragLocation,
-                        cardFrame: CGRect(
-                            x: geometry.size.width - cardPadding - cardWidth,
-                            y: (geometry.size.height - cardHeight) / 2,
-                            width: cardWidth,
-                            height: cardHeight
-                        ),
-                        geometry: geometry,
-                        accentColor: browserManager.gradientColorManager.accentColor
-                    )
-                    Spacer()
-                }
-                .padding(.trailing, cardPadding)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .allowsHitTesting(false) // Don't intercept mouse events - let drag handling work
         }
     }
+
+    private static func icon(_ edge: SplitViewManager.DropEdge) -> String {
+        switch edge {
+        case .left: "rectangle.lefthalf.filled"
+        case .right: "rectangle.righthalf.filled"
+        case .top: "rectangle.tophalf.filled"
+        case .bottom: "rectangle.bottomhalf.filled"
+        }
+    }
+
+    private static func text(_ edge: SplitViewManager.DropEdge, isSplit: Bool) -> String {
+        let verb = isSplit ? "Replace" : "Add"
+        switch edge {
+        case .left: return "\(verb) left split"
+        case .right: return "\(verb) right split"
+        case .top: return "\(verb) top split"
+        case .bottom: return "\(verb) bottom split"
+        }
+    }
 }
 
 // MARK: - Magnetic Card View
+/// A drop card that leans toward the pointer while it is near. Which card the drop lands on is
+/// decided by `SplitDropCaptureView`; this only draws it.
 private struct MagneticCardView: View {
-    let side: SplitViewManager.Side
+    let edge: SplitViewManager.DropEdge
     let icon: String
     let text: String
-    let isTabHovered: Bool
     let dragLocation: CGPoint?
     let cardFrame: CGRect
     let geometry: GeometryProxy
     let accentColor: Color
-    
+
     @EnvironmentObject var splitManager: SplitViewManager
     @Environment(BrowserWindowState.self) private var windowState
-    
-    @State private var offset: CGSize = .zero
-    @State private var isMagneticallyActive: Bool = false
-    
-    // Computed property: card is hovered if previewSide matches OR if magnetically active
-    private var cardIsHovered: Bool {
-        let splitState = splitManager.getSplitState(for: windowState.id)
-        return splitState.previewSide == side || isMagneticallyActive
+
+    private var isHovered: Bool {
+        splitManager.getSplitState(for: windowState.id).previewEdge == edge
     }
-    
+
+    /// 45% of the way from the card's centre to the pointer while the pointer is over it.
+    private var offset: CGSize {
+        guard isHovered, let location = dragLocation else { return .zero }
+        // dragLocation is in NSView coordinates (bottom-left origin).
+        let point = CGPoint(x: location.x, y: geometry.size.height - location.y)
+        return CGSize(width: (point.x - cardFrame.midX) * 0.45, height: (point.y - cardFrame.midY) * 0.45)
+    }
+
     var body: some View {
-        SplitCardView(
-            icon: icon,
-            text: text,
-            isTabHovered: cardIsHovered,
-            accentColor: accentColor
-        )
-        .offset(offset)
-        .scaleEffect(1.0) // Cards appear at full size
-        .animation(
-            NookDesign.Motion.spring,
-            value: offset
-        )
-        .transition(.asymmetric(
-            insertion: .scale(scale: 0.7, anchor: .center),
-            removal: .scale(scale: 0.5, anchor: .center).combined(with: .opacity)
-        ))
-        .onChange(of: dragLocation) { _, location in
-            guard let location = location else {
-                if isMagneticallyActive {
-                    isMagneticallyActive = false
-                    offset = .zero
-                    // Clear preview side when drag ends
-                    splitManager.updatePreviewSide(nil, for: windowState.id)
-                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .default)
-                }
-                return
+        SplitCardView(icon: icon, text: text, isTabHovered: isHovered, accentColor: accentColor, size: cardFrame.size)
+            .offset(offset)
+            .animation(NookDesign.Motion.spring, value: offset)
+            .transition(.asymmetric(
+                insertion: .scale(scale: 0.7, anchor: .center),
+                removal: .scale(scale: 0.5, anchor: .center).combined(with: .opacity)
+            ))
+            .onChange(of: isHovered) { _, _ in
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .default)
             }
-            
-            // dragLocation is in NSView coordinates (relative to container view, bottom-left origin)
-            // cardFrame is in GeometryReader coordinates (top-left origin)
-            // Convert NSView Y coordinate to SwiftUI coordinate space
-            let geometryHeight = geometry.size.height
-            let convertedLocation = CGPoint(x: location.x, y: geometryHeight - location.y)
-            
-            let cardCenter = CGPoint(x: cardFrame.midX, y: cardFrame.midY)
-            
-            // Check if drag is within card bounds (with some margin for magnetic effect)
-            let margin: CGFloat = 50
-            let expandedFrame = cardFrame.insetBy(dx: -margin, dy: -margin)
-            
-            if expandedFrame.contains(convertedLocation) {
-                // Calculate magnetic offset (45% of distance to center)
-                let dx = (convertedLocation.x - cardCenter.x) * 0.45
-                let dy = (convertedLocation.y - cardCenter.y) * 0.45
-                offset = CGSize(width: dx, height: dy)
-                
-                if !isMagneticallyActive {
-                    isMagneticallyActive = true
-                    // Update preview side to indicate this card is hovered
-                    splitManager.updatePreviewSide(side, for: windowState.id)
-                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .default)
-                }
-            } else {
-                if isMagneticallyActive {
-                    isMagneticallyActive = false
-                    offset = .zero
-                    // Clear preview side when leaving card
-                    splitManager.updatePreviewSide(nil, for: windowState.id)
-                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .default)
-                }
-            }
-        }
     }
 }
 

@@ -14,6 +14,8 @@ struct SplitCardView: View {
     var text: String
     var isTabHovered: Bool
     var accentColor: Color = .blue
+    /// The card's outer size, padding included.
+    var size = CGSize(width: 253, height: 410)
     
     private var currentTextColor: Color {
         isTabHovered ? accentColor : .white
@@ -38,7 +40,7 @@ struct SplitCardView: View {
                 .strokeBorder(currentTextColor, style: StrokeStyle(lineWidth: 2, dash: [7,10]))
                 .opacity(0.3)
         }
-        .frame(width: 237, height: 394)
+        .frame(width: max(1, size.width - 16), height: max(1, size.height - 16))
         .padding(8)
         .background(
             Color(currentTextColor)

@@ -10,6 +10,15 @@ import NookWeb
 final class SplitViewManager: ObservableObject {
     enum Side { case left, right }
 
+    /// Where a tab dropped on the page goes: a side for a side-by-side split, top or bottom for
+    /// a stacked one. Top and bottom map to the first and second pane.
+    enum DropEdge: CaseIterable {
+        case left, right, top, bottom
+
+        var side: Side { self == .left || self == .top ? .left : .right }
+        var vertical: Bool { self == .top || self == .bottom }
+    }
+
     /// A read-only snapshot of one window's split and preview state.
     struct WindowSplitState {
         var isSplit: Bool = false
@@ -17,14 +26,14 @@ final class SplitViewManager: ObservableObject {
         var rightTabId: UUID? = nil
         var dividerFraction: CGFloat = 0.5
         var isPreviewActive: Bool = false
-        var previewSide: Side? = nil
+        var previewEdge: DropEdge? = nil
         var activeSide: Side? = nil
         var dragLocation: CGPoint? = nil
     }
 
     private struct Preview {
         var isActive = false
-        var side: Side?
+        var edge: DropEdge?
         var dragLocation: CGPoint?
     }
 
@@ -45,7 +54,7 @@ final class SplitViewManager: ObservableObject {
     func getSplitState(for windowId: UUID) -> WindowSplitState {
         let preview = previews[windowId] ?? Preview()
         var state = WindowSplitState(
-            isPreviewActive: preview.isActive, previewSide: preview.side, dragLocation: preview.dragLocation)
+            isPreviewActive: preview.isActive, previewEdge: preview.edge, dragLocation: preview.dragLocation)
         guard let window = window(windowId), let split = window.split else { return state }
         state.isSplit = true
         state.leftTabId = split.leftItemID
@@ -162,14 +171,16 @@ final class SplitViewManager: ObservableObject {
 
     /// Puts `itemID` on `side`. Outside a split it pairs with the window's selection, which stays
     /// selected; inside a split it replaces that pane and becomes the selection.
-    func enterSplit(with itemID: UUID, placeOn side: Side = .right, in window: BrowserWindowState) {
+    /// `vertical` (a drop on the page's top or bottom) also sets the split's orientation.
+    func enterSplit(with itemID: UUID, placeOn side: Side = .right, vertical: Bool? = nil, in window: BrowserWindowState) {
         guard let tabs = browserManager?.tabs, tabs.item(itemID) != nil else { return }
         if var split = window.split {
             switch side {
             case .left: split.leftItemID = itemID
             case .right: split.rightItemID = itemID
             }
-            guard split.leftItemID != split.rightItemID else { return }
+            if let vertical { split.vertical = vertical }
+            guard Set(split.itemIDs).count == split.itemIDs.count else { return }
             window.split = split
             loadPanes(of: window)
             tabs.select(itemID, in: window)
@@ -177,7 +188,7 @@ final class SplitViewManager: ObservableObject {
         }
         guard let current = window.selectedItemID, current != itemID else { return }
         let (left, right) = side == .left ? (itemID, current) : (current, itemID)
-        window.split = SplitRecord(leftItemID: left, rightItemID: right, fraction: 0.5)
+        window.split = SplitRecord(leftItemID: left, rightItemID: right, fraction: 0.5, vertical: vertical ?? false)
         loadPanes(of: window)
         // Selecting again saves the window record with its new split.
         tabs.select(current, in: window)
@@ -231,15 +242,15 @@ final class SplitViewManager: ObservableObject {
 
     // MARK: - Preview During Drag-Over
 
-    func beginPreview(side: Side?, for windowId: UUID) {
+    func beginPreview(edge: DropEdge?, for windowId: UUID) {
         previews[windowId, default: Preview()].isActive = true
-        previews[windowId]?.side = side
+        previews[windowId]?.edge = edge
         window(windowId)?.refreshCompositor()
     }
 
-    func updatePreviewSide(_ side: Side?, for windowId: UUID) {
-        guard previews[windowId]?.isActive == true else { return }
-        previews[windowId]?.side = side
+    func updatePreviewEdge(_ edge: DropEdge?, for windowId: UUID) {
+        guard previews[windowId]?.isActive == true, previews[windowId]?.edge != edge else { return }
+        previews[windowId]?.edge = edge
     }
 
     func updateDragLocation(_ location: CGPoint?, for windowId: UUID) {

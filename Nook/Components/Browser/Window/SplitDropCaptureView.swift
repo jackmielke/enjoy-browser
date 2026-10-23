@@ -85,26 +85,24 @@ final class SplitDropCaptureView: NSView {
             return false
         }
         
-        let side = sideForDragInCard(sender)
-        guard let dropSide = side else {
+        guard let edge = edgeForDrag(sender) else {
             sm.updateDragLocation(nil, for: windowId)
             sm.endPreview(cancel: false, for: windowId)
             return false
         }
-        
+        let dropSide = edge.side
+
         sm.updateDragLocation(nil, for: windowId)
         sm.endPreview(cancel: false, for: windowId)
-        
-        // Redundant replace guard
-        if sm.isSplit(for: windowId) {
-            let leftId = sm.leftTabId(for: windowId)
-            let rightId = sm.rightTabId(for: windowId)
-            if (dropSide == .left && leftId == id) || (dropSide == .right && rightId == id) {
-                return true
-            }
-        }
+
+        // Dropping a pane's own tab back on its place changes only the orientation.
         if let windowState = bm.windowRegistry?.windows[windowId] {
-            sm.enterSplit(with: id, placeOn: dropSide, in: windowState)
+            let current = dropSide == .left ? sm.leftTabId(for: windowId) : sm.rightTabId(for: windowId)
+            if sm.isSplit(for: windowId), current == id {
+                if sm.isVertical(for: windowId) != edge.vertical { sm.toggleOrientation(in: windowState) }
+            } else {
+                sm.enterSplit(with: id, placeOn: dropSide, vertical: edge.vertical, in: windowState)
+            }
         }
         // Cancel any in-progress sidebar/tab drag to prevent unintended reorder/removal
         DispatchQueue.main.async {
@@ -116,17 +114,15 @@ final class SplitDropCaptureView: NSView {
 
     // MARK: - Helpers
     private func updatePreview(_ sender: NSDraggingInfo) {
-        let side = sideForDragInCard(sender)
+        let edge = edgeForDrag(sender)
         guard let windowId, let sm = splitManager else { return }
-        
-        let currentState = sm.getSplitState(for: windowId)
-        if currentState.isPreviewActive {
-            sm.updatePreviewSide(side, for: windowId)
+        if sm.getSplitState(for: windowId).isPreviewActive {
+            sm.updatePreviewEdge(edge, for: windowId)
         } else {
-            sm.beginPreview(side: side, for: windowId)
+            sm.beginPreview(edge: edge, for: windowId)
         }
     }
-    
+
     private func updateDragLocation(_ sender: NSDraggingInfo) {
         let loc = convert(sender.draggingLocation, from: nil)
         if let windowId {
@@ -134,39 +130,11 @@ final class SplitDropCaptureView: NSView {
         }
     }
 
-    /// Check if drag location is within card bounds and return which side
-    /// Card dimensions: 237x394, positioned with 20pt padding from edges
-    private func sideForDragInCard(_ sender: NSDraggingInfo) -> SplitViewManager.Side? {
+    /// The drop card under the pointer, from the same layout the overlay draws.
+    private func edgeForDrag(_ sender: NSDraggingInfo) -> SplitViewManager.DropEdge? {
         let loc = convert(sender.draggingLocation, from: nil)
-        let cardWidth: CGFloat = 237
-        let cardHeight: CGFloat = 394
-        let cardPadding: CGFloat = 20
-        
-        // Calculate card positions (centered vertically)
-        let viewHeight = bounds.height
-        let cardTop = (viewHeight - cardHeight) / 2
-        let cardBottom = cardTop + cardHeight
-        
-        // Left card bounds
-        let leftCardLeft = cardPadding
-        let leftCardRight = leftCardLeft + cardWidth
-        
-        // Right card bounds
-        let rightCardRight = bounds.width - cardPadding
-        let rightCardLeft = rightCardRight - cardWidth
-        
-        // Check if location is within left card
-        if loc.x >= leftCardLeft && loc.x <= leftCardRight &&
-           loc.y >= cardTop && loc.y <= cardBottom {
-            return .left
-        }
-        
-        // Check if location is within right card
-        if loc.x >= rightCardLeft && loc.x <= rightCardRight &&
-           loc.y >= cardTop && loc.y <= cardBottom {
-            return .right
-        }
-        
-        return nil // Not within any card
+        // This view is not flipped; the layout's origin is top-left.
+        let point = CGPoint(x: loc.x, y: isFlipped ? loc.y : bounds.height - loc.y)
+        return SplitDropLayout.edge(at: point, in: bounds.size)
     }
 }
