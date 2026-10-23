@@ -11,8 +11,11 @@ public struct SpaceRecord: Identifiable, Codable, Hashable, Sendable {
     public var order: OrderKey
     public var modifiedAt: Date
     public var deletedAt: Date?
+    /// Gradient beyond the accent. Optional, so files without it decode and an older build
+    /// drops it on its next save.
+    public var theme: SpaceTheme?
 
-    public init(id: UUID = UUID(), name: String, icon: String, accentHex: String, order: OrderKey, modifiedAt: Date = Date(), deletedAt: Date? = nil) {
+    public init(id: UUID = UUID(), name: String, icon: String, accentHex: String, order: OrderKey, modifiedAt: Date = Date(), deletedAt: Date? = nil, theme: SpaceTheme? = nil) {
         self.id = id
         self.name = name
         self.icon = icon
@@ -20,6 +23,36 @@ public struct SpaceRecord: Identifiable, Codable, Hashable, Sendable {
         self.order = order
         self.modifiedAt = modifiedAt
         self.deletedAt = deletedAt
+        self.theme = theme
+    }
+
+    /// The icon string when the person (or an import) chose one; nil for the generic default
+    /// new spaces used to get, which the switcher draws as a dot.
+    public var chosenIcon: String? {
+        let trimmed = icon.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty || trimmed == SpaceRecord.genericIcon ? nil : trimmed
+    }
+
+    public static let genericIcon = "square.grid.2x2"
+}
+
+/// A space's sidebar gradient: the accent, an optional second color, how strongly they tint
+/// the chrome and which way the gradient runs.
+public struct SpaceTheme: Codable, Hashable, Sendable {
+    /// Second gradient stop, `#RRGGBB`; nil is a single-color fade.
+    public var secondHex: String?
+    /// 0...1, share of color in the top stop. 0.45 is the look without a theme.
+    public var intensity: Double
+    /// Degrees clockwise from up that the gradient travels; 180 runs top to bottom.
+    public var angle: Double
+
+    public static let defaultIntensity = 0.45
+    public static let defaultAngle = 180.0
+
+    public init(secondHex: String? = nil, intensity: Double = SpaceTheme.defaultIntensity, angle: Double = SpaceTheme.defaultAngle) {
+        self.secondHex = secondHex
+        self.intensity = intensity
+        self.angle = angle
     }
 }
 

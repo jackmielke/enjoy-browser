@@ -12,4 +12,9 @@ extension SpaceRecord {
     public var accentColor: Color { Color(platformColor: accentNSColor) }
 
     public var accentNSColor: PlatformColor { PlatformColor.fromHex(accentHex) ?? .defaultAccent }
+
+    /// The theme's second gradient color, if it has one.
+    public var secondColor: Color? {
+        theme?.secondHex.flatMap { PlatformColor.fromHex($0) }.map { Color(platformColor: $0) }
+    }
 }

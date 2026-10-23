@@ -20,6 +20,8 @@ public struct SpacesSettingsView: View {
     @State private var stats: [UUID: String] = [:]
     @State private var showAccentPickerFor: UUID?
 
+    private let themePopoverWidth: CGFloat = 380
+
     public init() {}
 
     public var body: some View {
@@ -49,19 +51,32 @@ public struct SpacesSettingsView: View {
                 showAccentPickerFor = space.id
             } label: {
                 Circle()
-                    .fill(space.accentColor)
+                    .fill(LinearGradient(colors: [space.accentColor, space.secondColor ?? space.accentColor],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: NookDesign.Size.iconButton, height: NookDesign.Size.iconButton)
+                    .overlay {
+                        if let icon = space.chosenIcon {
+                            SpaceIconGlyph(space: space, isActive: true)
+                                .foregroundStyle(.white)
+                                .environment(\.colorScheme, .dark)
+                                .id(icon)
+                        }
+                    }
             }
             .buttonStyle(.plain)
+            .help("Icon and Theme")
             .popover(isPresented: Binding(
                 get: { showAccentPickerFor == space.id },
                 set: { if !$0 { showAccentPickerFor = nil } }
             )) {
-                SpaceAccentPicker(selectedHex: Binding(
-                    get: { space.accentHex },
-                    set: { tabs.updateSpace(space.id, name: nil, icon: nil, accentHex: $0) }
-                ))
+                VStack(alignment: .leading, spacing: NookDesign.Spacing.lg) {
+                    SpaceIconPicker(spaceID: space.id)
+                    Divider()
+                    SpaceThemeEditor(spaceID: space.id)
+                }
                 .padding(NookDesign.Spacing.lg)
+                .frame(width: themePopoverWidth)
+                .environment(tabs)
             }
 
             VStack(alignment: .leading, spacing: NookDesign.Spacing.xxs) {

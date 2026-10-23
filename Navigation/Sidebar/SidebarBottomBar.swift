@@ -89,6 +89,9 @@ struct SidebarBottomBar: View {
             }
         } label:{
             Label("Actions", systemImage: "plus")
+        } primaryAction: {
+            // One click makes a space and opens its quick editor; holding shows the menu.
+            tabs.createQuickSpace(in: windowState)
         }
         .menuStyle(.button)
         .nookIconButtons()

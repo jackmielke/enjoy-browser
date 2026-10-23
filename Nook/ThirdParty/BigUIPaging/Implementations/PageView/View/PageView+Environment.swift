@@ -19,6 +19,12 @@ extension View {
         self.environment(\.pageViewSpacing, spacing)
     }
     
+    /// Nook: called when a swipe pulls past the last page far enough to count. The page
+    /// rubber-bands instead of staying clamped while an action is set (macOS only).
+    public func pageViewOnSwipePastEnd(_ action: (@MainActor () -> Void)?) -> some View {
+        self.environment(\.pageViewSwipePastEnd, action)
+    }
+
     /// Specifies the visibility of the background of pages within this view.
     public func pageContentBackground(_ visibility: Visibility) -> some View {
         self.environment(\.contentBackground, visibility)
@@ -26,6 +32,8 @@ extension View {
 }
 
 extension EnvironmentValues {
+
+    @Entry var pageViewSwipePastEnd: (@MainActor () -> Void)? = nil
     
     struct StyleKey: EnvironmentKey {
         static var defaultValue: any PageViewStyle = PlainPageViewStyle()

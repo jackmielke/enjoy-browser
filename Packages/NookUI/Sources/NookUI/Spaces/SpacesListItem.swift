@@ -24,10 +24,11 @@ struct SpacesListItem: View {
     @State private var isHovering: Bool = false
     @Environment(\.tabActions) private var actions
 
-    private let dotSize: CGFloat = NookDesign.Spacing.sm
-    private let activeDotSize: CGFloat = NookDesign.Spacing.md
-    // A tight hit target so the 28pt default icon-button padding doesn't push the dots apart.
-    private let buttonSize: CGFloat = NookDesign.Spacing.xl
+    @State private var quickEdit = SpaceQuickEdit.shared
+
+    // A tight hit target so the 28pt default icon-button padding doesn't push the dots apart;
+    // an icon needs a little more room than a dot.
+    private var buttonSize: CGFloat { space.chosenIcon == nil ? NookDesign.Spacing.xl : NookDesign.Size.rowButton + NookDesign.Spacing.xxs }
 
     init(
         space: SpaceRecord,
@@ -48,7 +49,7 @@ struct SpacesListItem: View {
                 tabs.setSpace(space.id, in: windowState)
             }
         } label: {
-            spaceDot
+            SpaceIconGlyph(space: space, isActive: isActive)
         }
         .labelStyle(.iconOnly)
         .buttonStyle(NookIconButtonStyle(size: buttonSize))
@@ -57,6 +58,13 @@ struct SpacesListItem: View {
         .onHoverTracking { hovering in
             isHovering = hovering
             onHoverChange?(hovering)
+        }
+        .popover(isPresented: Binding(
+            get: { quickEdit.isOpen(space.id, in: windowState.id) },
+            set: { if !$0, quickEdit.spaceID == space.id { quickEdit.spaceID = nil } }
+        ), arrowEdge: .top) {
+            SpaceQuickEditor(spaceID: space.id)
+                .environment(tabs)
         }
         .contextMenu {
             SpaceContextMenu(
@@ -68,15 +76,5 @@ struct SpacesListItem: View {
             .environment(tabs)
             .environment(\.tabActions, actions)
         }
-    }
-
-    // MARK: - Dot
-
-    @ViewBuilder
-    private var spaceDot: some View {
-        Circle()
-            .fill(isActive ? AnyShapeStyle(space.accentColor) : AnyShapeStyle(.tertiary))
-            .frame(width: isActive ? activeDotSize : dotSize, height: isActive ? activeDotSize : dotSize)
-            .animation(NookDesign.Motion.standard, value: isActive)
     }
 }

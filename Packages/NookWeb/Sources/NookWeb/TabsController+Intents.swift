@@ -605,6 +605,11 @@ extension TabsController {
         perform(owner, "updateSpace") { try $0.updateSpace(spaceID, name: name, icon: icon, accentHex: accentHex) }
     }
 
+    public func setSpaceTheme(_ spaceID: UUID, theme: SpaceTheme?) {
+        guard let owner = owner(ofSpace: spaceID) else { return }
+        perform(owner, "setSpaceTheme") { try $0.setSpaceTheme(spaceID, theme: theme) }
+    }
+
     func moveSpace(_ spaceID: UUID, after: UUID?) {
         guard let owner = owner(ofSpace: spaceID) else { return }
         perform(owner, "moveSpace") { try $0.moveSpace(spaceID, after: after) }

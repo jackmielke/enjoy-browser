@@ -14,6 +14,7 @@ import NookWeb
 struct SpaceContextMenu: View {
     @Environment(TabsController.self) private var tabs
     @Environment(\.tabActions) private var actions
+    @Environment(BrowserWindowState.self) private var windowState: BrowserWindowState?
     let space: SpaceRecord
     let canDelete: Bool
     let onOpenSettings: () -> Void
@@ -33,6 +34,13 @@ struct SpaceContextMenu: View {
 
     var body: some View {
         Group {
+            // Name, icon and theme in the switcher's popover
+            Button {
+                SpaceQuickEdit.shared.open(space.id, in: windowState?.id)
+            } label: {
+                Label("Edit Space…", systemImage: "paintpalette")
+            }
+
             // Space settings
             Button {
                 onOpenSettings()

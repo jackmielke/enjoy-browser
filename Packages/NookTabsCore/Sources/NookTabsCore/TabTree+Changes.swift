@@ -166,6 +166,18 @@ extension TabTree {
         return change
     }
 
+    /// Sets or clears (nil) a space's gradient theme.
+    @discardableResult
+    public mutating func setSpaceTheme(_ id: UUID, theme: SpaceTheme?, now: Date = Date()) throws -> Change {
+        guard var target = space(id) else { throw TreeError.missingSpace }
+        target.theme = theme
+        guard target != spaces[id] else { return Change() }
+        target.modifiedAt = now
+        var change = Change()
+        record(&change, space: target)
+        return change
+    }
+
     /// Reorders a space, placing it directly after `after` (nil = first).
     @discardableResult
     public mutating func moveSpace(_ id: UUID, after: UUID?, now: Date = Date()) throws -> Change {

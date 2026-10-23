@@ -10,6 +10,7 @@
 import AppKit
 import SwiftUI
 import NookDesign
+import NookTabsCore
 import NookWeb
 import NookUI
 
@@ -128,7 +129,7 @@ struct WindowView: View {
             hoverSidebarManager.windowRegistry = windowRegistry
             hoverSidebarManager.nookSettings = nookSettings
             hoverSidebarManager.start()
-            applyAccent(spaceAccentHex)
+            applyAccent(spaceLook)
         }
         .onDisappear {
             hoverSidebarManager.stop()
@@ -157,8 +158,8 @@ struct WindowView: View {
         }
         // The app-wide accent follows the active window's space.
         // Immediate, so the colour changes in the same frame as the page and URL.
-        .onChange(of: spaceAccentHex) { _, hex in applyAccent(hex) }
-        .onChange(of: windowRegistry.activeWindowId) { _, _ in applyAccent(spaceAccentHex) }
+        .onChange(of: spaceLook) { _, look in applyAccent(look) }
+        .onChange(of: windowRegistry.activeWindowId) { _, _ in applyAccent(spaceLook) }
         // Handle organize tabs notification from keyboard shortcut manager
         .onReceive(NotificationCenter.default.publisher(for: .organizeTabsRequested)) { _ in
             guard windowRegistry.activeWindow?.id == windowState.id,
@@ -175,14 +176,20 @@ struct WindowView: View {
     }
 
     /// Accent of the space this window shows; nil for private windows, which keep their own look.
-    private var spaceAccentHex: String? {
-        guard !windowState.isIncognito, let spaceID = windowState.spaceID else { return nil }
-        return tabs.space(spaceID)?.accentHex
+    private struct SpaceLook: Equatable {
+        let accentHex: String
+        let theme: SpaceTheme?
     }
 
-    private func applyAccent(_ hex: String?) {
-        guard let hex, windowRegistry.activeWindowId == windowState.id else { return }
-        browserManager.gradientColorManager.setImmediate(SpaceGradient.accent(hex: hex))
+    private var spaceLook: SpaceLook? {
+        guard !windowState.isIncognito, let spaceID = windowState.spaceID,
+              let space = tabs.space(spaceID) else { return nil }
+        return SpaceLook(accentHex: space.accentHex, theme: space.theme)
+    }
+
+    private func applyAccent(_ look: SpaceLook?) {
+        guard let look, windowRegistry.activeWindowId == windowState.id else { return }
+        browserManager.gradientColorManager.setImmediate(SpaceGradient.accent(hex: look.accentHex), theme: look.theme)
     }
 
     private var resolvedColorScheme: ColorScheme? {
@@ -201,7 +208,7 @@ struct WindowView: View {
         let accent = windowState.isIncognito ? SpaceGradient.incognito.primaryColor : browserManager.gradientColorManager.accentColor
         let isActive = windowRegistry.activeWindowId == windowState.id
 
-        NookDesign.Surface.containerGradient(accent: accent, isActive: isActive)
+        browserManager.gradientColorManager.containerGradient(accent: accent, isActive: isActive, themed: !windowState.isIncognito)
             // Private windows tint all chrome so they are never mistaken for a regular window.
             .overlay(windowState.isIncognito ? NookDesign.Surface.privateTint : Color.clear)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -67,7 +67,7 @@ struct SidebarHoverOverlayView: View {
     /// The docked sidebar's own background, so the overlay reads as the same sidebar.
     private var sidebarBackground: some View {
         let accent = windowState.isIncognito ? SpaceGradient.incognito.primaryColor : browserManager.gradientColorManager.accentColor
-        return NookDesign.Surface.containerGradient(accent: accent, isActive: true)
+        return browserManager.gradientColorManager.containerGradient(accent: accent, isActive: true, themed: !windowState.isIncognito)
             .overlay(windowState.isIncognito ? NookDesign.Surface.privateTint : Color.clear)
     }
 }

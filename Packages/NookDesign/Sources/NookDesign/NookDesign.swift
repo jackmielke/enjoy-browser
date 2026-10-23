@@ -175,26 +175,45 @@ public enum NookDesign {
         /// The top stop is a tint, not the raw accent, so it reads as light/washed out for every
         /// color. Inactive windows blend further toward that background, approximating the dimming
         /// NSVisualEffectView.followsWindowActiveState used to give the old blur for free.
-        public static func containerGradient(accent: Color, isActive: Bool) -> LinearGradient {
+        /// A space theme adds a `second` color stop, a tint `intensity` (share of color in the
+        /// top stop, 0.45 without a theme) and an `angle` (degrees clockwise from up the gradient
+        /// travels, 180 = top to bottom).
+        public static func containerGradient(accent: Color, isActive: Bool, second: Color? = nil, intensity: Double = 0.45, angle: Double = 180) -> LinearGradient {
             let end = windowBackground
-            let topBlend = isActive ? 0.55 : 0.8
+            let clamped = max(0, min(1, intensity))
+            let topBlend = isActive ? 1 - clamped : min(1, 1.25 - clamped)
+            var colors = [tint(accent, toward: topBlend)]
+            // The second color sits a touch lighter than the first, so the fade still lands on
+            // the window background.
+            if let second { colors.append(tint(second, toward: min(1, topBlend + 0.1))) }
+            colors.append(end)
+            let radians = angle * .pi / 180
+            let dx = sin(radians) / 2, dy = -cos(radians) / 2
+            return LinearGradient(
+                colors: colors,
+                startPoint: UnitPoint(x: 0.5 - dx, y: 0.5 - dy),
+                endPoint: UnitPoint(x: 0.5 + dx, y: 0.5 + dy)
+            )
+        }
+
+        /// `color` blended `fraction` of the way to the window background.
+        private static func tint(_ color: Color, toward fraction: Double) -> Color {
             #if os(macOS)
             // Blend per appearance: `blended` freezes `.windowBackgroundColor` to whatever
             // appearance is current when the body runs, which flips the top light/dark.
-            let base = NSColor(accent)
-            let top = Color(nsColor: NSColor(name: nil) { appearance in
-                var color = base
+            let base = NSColor(color)
+            return Color(nsColor: NSColor(name: nil) { appearance in
+                var result = base
                 appearance.performAsCurrentDrawingAppearance {
-                    color = base.blended(withFraction: topBlend, of: .windowBackgroundColor) ?? base
+                    result = base.blended(withFraction: fraction, of: .windowBackgroundColor) ?? base
                 }
-                return color
+                return result
             })
             #else
             // ponytail: iOS not built yet; NSColor.blended(withFraction:of:) has no UIKit
             // equivalent. Flat opacity tint stands in until an iOS window chrome exists.
-            let top = accent.opacity(1 - topBlend)
+            return color.opacity(1 - fraction)
             #endif
-            return LinearGradient(colors: [top, end], startPoint: .top, endPoint: .bottom)
         }
     }
 

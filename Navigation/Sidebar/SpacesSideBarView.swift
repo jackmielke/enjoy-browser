@@ -182,6 +182,12 @@ struct SpacesSideBarView: View {
         }
     }
 
+    private var swipePastLastSpace: (@MainActor () -> Void)? {
+        guard !windowState.isIncognito else { return nil }
+        let tabs = tabs, windowState = windowState
+        return { tabs.createQuickSpace(in: windowState) }
+    }
+
     private func spacesContent(spaces: [SpaceRecord]) -> some View {
         // A deleted (or private-window) space falls back to the first one still here.
         let selection = Binding<UUID> {
@@ -194,6 +200,8 @@ struct SpacesSideBarView: View {
             }
         }
         .pageViewStyle(.scroll)
+        // Swiping past the last space makes a new one, as in Arc.
+        .pageViewOnSwipePastEnd(swipePastLastSpace)
         .contentShape(Rectangle())
         // Pages are cached hosting views; a different set of spaces needs new pages.
         .id("\(activeTabRefreshTrigger)|\(spaces.map(\.id.uuidString).joined(separator: ","))")

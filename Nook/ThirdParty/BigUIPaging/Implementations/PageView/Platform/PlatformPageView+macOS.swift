@@ -10,6 +10,7 @@ extension PlatformPageView: NSViewRepresentable {
     func makeNSView(context: Context) -> SwipePagerView {
         let view = SwipePagerView()
         view.coordinator = context.coordinator
+        context.coordinator.swipePastEnd = context.environment.pageViewSwipePastEnd
         context.coordinator.pager = view
         context.coordinator.show(selection)
         return view
@@ -17,6 +18,7 @@ extension PlatformPageView: NSViewRepresentable {
 
     func updateNSView(_ view: SwipePagerView, context: Context) {
         context.coordinator.parent = self
+        context.coordinator.swipePastEnd = context.environment.pageViewSwipePastEnd
         context.coordinator.refresh(to: selection, animated: context.transaction.animation != nil)
     }
 
@@ -30,6 +32,7 @@ extension PlatformPageView: NSViewRepresentable {
     final class Coordinator {
         var parent: PlatformPageView
         weak var pager: SwipePagerView?
+        var swipePastEnd: (@MainActor () -> Void)?
         private(set) var current: SelectionValue?
         private var views: [SelectionValue: HostingView] = [:]
 
@@ -85,6 +88,8 @@ extension PlatformPageView: NSViewRepresentable {
         private var isTracking = false
 
         private static var settle: TimeInterval { 0.18 }
+        private static var rubberBand: CGFloat { 0.33 }
+        private static var pastEndThreshold: CGFloat { 0.35 }
         private static var curve: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1) }
 
         override init(frame: NSRect) {
@@ -133,7 +138,8 @@ extension PlatformPageView: NSViewRepresentable {
 
             let previous = coordinator.neighbour(forward: false)
             let next = coordinator.neighbour(forward: true)
-            guard previous != nil || next != nil else { return super.scrollWheel(with: event) }
+            let pastEnd = next == nil ? coordinator.swipePastEnd : nil
+            guard previous != nil || next != nil || pastEnd != nil else { return super.scrollWheel(with: event) }
 
             isTracking = true
             var target: (value: SelectionValue, view: HostingView, forward: Bool)?
@@ -144,7 +150,7 @@ extension PlatformPageView: NSViewRepresentable {
             // Positive amounts drag the page right, toward the previous space.
             event.trackSwipeEvent(
                 options: [.lockDirection, .clampGestureAmount],
-                dampenAmountThresholdMin: next == nil ? 0 : -1,
+                dampenAmountThresholdMin: next == nil && pastEnd == nil ? 0 : -1,
                 max: previous == nil ? 0 : 1
             ) { [weak self] amount, phase, _, stop in
                 guard let self else { stop.pointee = true; return }
@@ -159,8 +165,10 @@ extension PlatformPageView: NSViewRepresentable {
                 case .began, .changed:
                     samples.append((amount, ProcessInfo.processInfo.systemUptime))
                     if samples.count > 4 { samples.removeFirst() }
-                    self.setOffset(amount * width, page: page, incoming: target?.view, forward: target?.forward ?? forward)
-                    if !playedHaptic, abs(amount) > 0.15 {
+                    // Past the last page with an action set: rubber-band, a third of the pull.
+                    let pullingPastEnd = forward && next == nil
+                    self.setOffset(amount * width * (pullingPastEnd ? Self.rubberBand : 1), page: page, incoming: target?.view, forward: target?.forward ?? forward)
+                    if !playedHaptic, abs(amount) > (pullingPastEnd ? Self.pastEndThreshold : 0.15) {
                         playedHaptic = true
                         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
                     }
@@ -168,6 +176,15 @@ extension PlatformPageView: NSViewRepresentable {
                     // Take over from the system's momentum with a short animation of our own.
                     stop.pointee = true
                     let velocity = Self.velocity(samples)
+                    if amount < 0, next == nil {
+                        let fires = phase == .ended && amount < -Self.pastEndThreshold
+                        self.run(to: 0, page: page, incoming: nil, forward: true) {
+                            self.isTracking = false
+                            page.frame = self.bounds
+                            if fires { pastEnd?() }
+                        }
+                        return
+                    }
                     let commits = phase == .ended && target.map {
                         $0.forward == (amount < 0)
                             && (abs(amount) > 0.3 || ($0.forward ? velocity < -0.8 : velocity > 0.8))
