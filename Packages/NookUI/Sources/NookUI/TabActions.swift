@@ -24,6 +24,8 @@ import NookWeb
     func toggleSplitOrientation(in window: BrowserWindowState)
     /// Takes one tab out of a group of three or more; a pair separates.
     func removeFromSplit(_ itemID: UUID, in window: BrowserWindowState)
+    /// Moves a pane `offset` places along its split (negative is left or up).
+    func moveSplitPane(_ itemID: UUID, by offset: Int, in window: BrowserWindowState)
     /// The "Edit Pinned URL" dialog. `onSave` gets the edited URL; the app closes the dialog.
     func editPinnedURL(url: URL, title: String, onSave: @escaping (URL) -> Void)
     /// The "New Space" dialog. `onCreate` gets the name and the accent hex.
@@ -85,4 +87,5 @@ extension EnvironmentValues {
 public extension TabActions {
     func toggleSplitOrientation(in window: BrowserWindowState) {}
     func removeFromSplit(_ itemID: UUID, in window: BrowserWindowState) {}
+    func moveSplitPane(_ itemID: UUID, by offset: Int, in window: BrowserWindowState) {}
 }

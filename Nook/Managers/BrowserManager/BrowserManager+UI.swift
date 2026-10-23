@@ -35,6 +35,10 @@ extension BrowserManager: TabActions {
         splitManager.removeFromGroup(itemID, in: window)
     }
 
+    func moveSplitPane(_ itemID: UUID, by offset: Int, in window: BrowserWindowState) {
+        splitManager.movePane(itemID, by: offset, in: window)
+    }
+
     func editPinnedURL(url: URL, title: String, onSave: @escaping (URL) -> Void) {
         dialogManager.showDialog(
             EditPinnedURLDialog(

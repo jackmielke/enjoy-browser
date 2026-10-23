@@ -42,7 +42,32 @@ public struct TabContextMenu: View {
         if let item = tabs.item(itemID) {
             let section = tabs.section(of: itemID)
             Group {
-                if let windowState, windowState.splitPair(containing: itemID) != nil {
+                if let windowState, let group = windowState.splitPair(containing: itemID) {
+                    // Order inside the split: earlier is left (top when stacked).
+                    let index = group.itemIDs.firstIndex(of: itemID) ?? 0
+                    if index > 0 {
+                        Button {
+                            actions?.moveSplitPane(itemID, by: -1, in: windowState)
+                        } label: {
+                            Label(group.vertical ? "Move Up in Split" : "Move Left in Split",
+                                  systemImage: group.vertical ? "arrow.up" : "arrow.left")
+                        }
+                    }
+                    if index < group.itemIDs.count - 1 {
+                        Button {
+                            actions?.moveSplitPane(itemID, by: 1, in: windowState)
+                        } label: {
+                            Label(group.vertical ? "Move Down in Split" : "Move Right in Split",
+                                  systemImage: group.vertical ? "arrow.down" : "arrow.right")
+                        }
+                    }
+                    if group.itemIDs.count > 2 {
+                        Button {
+                            actions?.removeFromSplit(itemID, in: windowState)
+                        } label: {
+                            Label("Remove from Split", systemImage: "rectangle.portrait.and.arrow.right")
+                        }
+                    }
                     Button {
                         actions?.separateSplit(containing: itemID, in: windowState)
                     } label: {

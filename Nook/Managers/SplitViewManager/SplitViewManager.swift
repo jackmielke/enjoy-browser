@@ -152,6 +152,23 @@ final class SplitViewManager: ObservableObject {
         }
     }
 
+    /// Moves a pane along its group; a pair swaps sides. The panes keep their pages.
+    func movePane(_ itemID: UUID, by offset: Int, in window: BrowserWindowState) {
+        guard let group = window.splitPair(containing: itemID),
+              let index = group.itemIDs.firstIndex(of: itemID) else { return }
+        let target = min(max(index + offset, 0), group.itemIDs.count - 1)
+        guard target != index else { return }
+        var ids = group.itemIDs
+        ids.swapAt(index, target)
+        guard var moved = group.with(itemIDs: ids),
+              let i = window.splits.firstIndex(of: group) else { return }
+        // A pair's divider follows the pane it framed.
+        if ids.count == 2 { moved.fraction = 1 - group.fraction }
+        window.splits[i] = moved
+        browserManager?.tabs.mirror(window)
+        window.refreshCompositor()
+    }
+
     /// Takes one pane out of the shown group; a pair separates as a whole.
     func removeFromGroup(_ itemID: UUID, in window: BrowserWindowState) {
         guard let group = window.splitPair(containing: itemID) else { return }
