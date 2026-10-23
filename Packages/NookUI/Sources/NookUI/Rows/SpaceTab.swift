@@ -173,7 +173,7 @@ public struct SpaceTab: View {
             .nookRowSelection(isCurrentTab)
             .opacity(isUnloaded ? NookDesign.Surface.unloadedOpacity : 1)
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(NookRowButtonStyle())
         .onHoverTracking { hovering in
             withAnimation(NookDesign.Motion.quick) {
                 isHovering = hovering
@@ -200,6 +200,7 @@ public struct SpaceTab: View {
                 .environment(\.tabActions, actions)
         }
         .nookElevation(isCurrentTab ? .raised : .flat)
+        .nookSelectPop(isCurrentTab)
     }
 
     private var accentColor: Color { actions?.accentColor ?? .accentColor }

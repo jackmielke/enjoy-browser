@@ -139,6 +139,9 @@ public enum NookDesign {
         public static let wavePeriod: TimeInterval = 1.6                 // seconds for the wave to travel one cycle
         public static let flight = Animation.easeIn(duration: 0.6)       // a download flying from the page to its button
         public static let spring = Animation.snappy(duration: 0.3)      // palette, dialog, toast, drag reorder, gesture-tracked motion
+        public static let pressScale: CGFloat = 0.97                    // a row or tile while the pointer is down on it
+        public static let selectPop: CGFloat = 1.02                     // a row's brief overshoot as it becomes selected
+        public static let bounce = Animation.spring(response: 0.28, dampingFraction: 0.55) // press release, select pop
     }
 
     // MARK: - Surface
@@ -212,9 +215,11 @@ private struct NookElevationModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .shadow(color: .black.opacity(level == .floating ? 0.16 : 0), radius: level == .floating ? 32 : 0, y: level == .floating ? 12 : 0)
-            // Raised only. A 2pt shadow hugs the shape and reads as a dark stroke, which a
-            // floating card does not want: `nookFloatingSurface` draws its own hairline.
-            .shadow(color: .black.opacity(level == .raised ? 0.05 : 0), radius: level == .raised ? 2 : 0, y: level == .raised ? 1 : 0)
+            // Raised only, two layers: a wide, faint ambient shadow that lifts the row and a
+            // barely-there contact shadow under its edge. One tight 2pt shadow hugged the shape
+            // and read as a hard dark stroke.
+            .shadow(color: .black.opacity(level == .raised ? 0.06 : 0), radius: level == .raised ? 8 : 0, y: level == .raised ? 3 : 0)
+            .shadow(color: .black.opacity(level == .raised ? 0.03 : 0), radius: level == .raised ? 1 : 0, y: level == .raised ? 0.5 : 0)
     }
 }
 

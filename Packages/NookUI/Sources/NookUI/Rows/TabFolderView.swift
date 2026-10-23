@@ -110,7 +110,7 @@ public struct TabFolderView: View {
             )
             .clipShape(NookDesign.Radius.shape(NookDesign.Radius.md))
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(NookRowButtonStyle())
         .contentShape(NookDesign.Radius.shape(NookDesign.Radius.md))
         .onHoverTracking { hovering in
             withAnimation(NookDesign.Motion.quick) {

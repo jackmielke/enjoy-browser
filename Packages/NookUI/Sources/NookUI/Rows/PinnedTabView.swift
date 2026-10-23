@@ -73,8 +73,9 @@ public struct PinnedTabView<Icon: View>: View {
             .contentShape(NookDesign.Radius.shape(NookDesign.Radius.lg))
             .nookRowSelection(isActive, radius: NookDesign.Radius.lg)
             .nookElevation(isActive ? .raised : .flat)
+            .nookSelectPop(isActive)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(NookRowButtonStyle())
         .onHoverTracking { hovering in
             self.isHovered = hovering
         }
