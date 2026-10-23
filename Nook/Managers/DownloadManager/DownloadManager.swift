@@ -22,7 +22,11 @@ public class Download: Identifiable {
     /// Nil for a file Nook wrote itself, such as a PDF saved from the viewer.
     let download: WKDownload?
     let originalURL: URL
-    let suggestedFilename: String
+    /// The shown name; a smart rename replaces it with the file's new name.
+    var suggestedFilename: String
+    /// The page the download started from, for a smart rename.
+    @ObservationIgnored var pageTitle: String?
+    @ObservationIgnored var pageURL: URL?
     let destinationPreference: DestinationPreference
     let allowedContentTypes: [UTType]?
     /// Save Image and the media download button: the page chose the URL, so only an image or video is kept.
@@ -285,8 +289,30 @@ public class DownloadManager: NSObject {
         return Array(ranked.prefix(4))
     }
 
+    /// Read when a download finishes; BrowserManager points it at the setting.
+    var renamesSmartly: () -> Bool = { false }
+
     override private init() {
         super.init()
+    }
+
+    /// Gives a finished download with an unhelpful name a descriptive one, on disk and in the list.
+    private func renameSmartly(_ download: Download) {
+        guard renamesSmartly(), DownloadRenamer.isAvailable,
+              let source = download.destinationURL,
+              DownloadRenamer.looksUnhelpful(source.lastPathComponent) else { return }
+        Task { @MainActor in
+            guard let name = await DownloadRenamer.suggestedName(
+                for: source.lastPathComponent, pageTitle: download.pageTitle,
+                pageURL: download.pageURL, sourceURL: download.originalURL
+            ) else { return }
+            let target = Self.uniqueDestination(for: Self.sanitizedFilename(name), in: source.deletingLastPathComponent())
+            // The person may have opened or moved it meanwhile; then the old name stays.
+            guard download.destinationURL == source, FileManager.default.fileExists(atPath: source.path),
+                  (try? FileManager.default.moveItem(at: source, to: target)) != nil else { return }
+            download.destinationURL = target
+            download.suggestedFilename = target.lastPathComponent
+        }
     }
 
     // MARK: - Download Management
@@ -309,6 +335,8 @@ public class DownloadManager: NSObject {
         )
         let delegate = DownloadDelegate(downloadManager: self, download: downloadModel, wkDownload: download)
 
+        downloadModel.pageTitle = download.webView?.title
+        downloadModel.pageURL = download.webView?.url
         downloads[downloadModel.id] = downloadModel
         downloadDelegates[downloadModel.id] = delegate
         download.delegate = delegate
@@ -400,6 +428,7 @@ public class DownloadManager: NSObject {
             download.progress = 1
             download.downloadedBytes = max(download.downloadedBytes, download.download?.progress.completedUnitCount ?? 0)
             download.estimatedTimeRemaining = 0
+            renameSmartly(download)
         }
 
         #if DEBUG

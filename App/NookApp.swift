@@ -153,6 +153,7 @@ struct NookApp: App {
         browserManager.webViewCoordinator = webViewCoordinator
         browserManager.windowRegistry = windowRegistry
         browserManager.nookSettings = settingsManager
+        browserManager.downloadManager.renamesSmartly = { [weak settingsManager] in settingsManager?.smartDownloadNames ?? false }
         // Rules written before spaces owned their data still name a profile.
         browserManager.siteRoutingManager.dropMergedProfileTargets()
         browserManager.aiService = aiService

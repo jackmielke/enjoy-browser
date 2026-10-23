@@ -54,6 +54,7 @@ public final class NookSettingsService {
     private let pinnedExtensionIDsKey = "settings.pinnedExtensionIDs"
     private let tabOrganizerEnabledKey = "settings.tabOrganizerEnabled"
     private let autoRenamePinnedTabsKey = "settings.autoRenamePinnedTabs"
+    private let smartDownloadNamesKey = "settings.smartDownloadNames"
     private let autoPictureInPictureKey = "settings.autoPictureInPicture"
     private let sponsorBlockEnabledKey = "settings.sponsorBlockEnabled"
     private let sponsorBlockCategoryOptionsKey = "settings.sponsorBlockCategoryOptions"
@@ -366,6 +367,14 @@ public final class NookSettingsService {
         }
     }
 
+    /// Renames a finished download whose name says nothing ("IMG_2041.jpg", "download.pdf")
+    /// after its page, on the on-device model. Off by default.
+    public var smartDownloadNames: Bool {
+        didSet {
+            userDefaults.set(smartDownloadNames, forKey: smartDownloadNamesKey)
+        }
+    }
+
     public var tabOrganizerEnabled: Bool {
         didSet {
             userDefaults.set(tabOrganizerEnabled, forKey: tabOrganizerEnabledKey)
@@ -467,6 +476,7 @@ public final class NookSettingsService {
             appearanceModeKey: AppearanceMode.system.rawValue,
             tabOrganizerEnabledKey: false,
             autoRenamePinnedTabsKey: true,
+            smartDownloadNamesKey: false,
             sponsorBlockEnabledKey: false,
             autoPictureInPictureKey: true,
         ])
@@ -569,6 +579,7 @@ public final class NookSettingsService {
         self.didFinishOnboarding = userDefaults.bool(forKey: didFinishOnboardingKey)
         self.tabOrganizerEnabled = userDefaults.bool(forKey: tabOrganizerEnabledKey)
         self.autoRenamePinnedTabs = userDefaults.bool(forKey: autoRenamePinnedTabsKey)
+        self.smartDownloadNames = userDefaults.bool(forKey: smartDownloadNamesKey)
         self.autoPictureInPicture = userDefaults.bool(forKey: autoPictureInPictureKey)
         self.sponsorBlockEnabled = userDefaults.bool(forKey: sponsorBlockEnabledKey)
         if let sbData = userDefaults.data(forKey: sponsorBlockCategoryOptionsKey),

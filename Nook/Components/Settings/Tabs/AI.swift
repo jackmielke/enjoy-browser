@@ -57,6 +57,15 @@ struct SettingsAITab: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    Toggle(isOn: $settings.smartDownloadNames) {
+                        VStack(alignment: .leading, spacing: NookDesign.Spacing.xxs) {
+                            Text("Rename Downloads")
+                                .font(NookDesign.Font.body)
+                            Text("Gives a download named like \"IMG_2041.jpg\" a name from its page")
+                                .font(NookDesign.Font.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
                 }
             } header: {
                 Text("Tab Organizer")
