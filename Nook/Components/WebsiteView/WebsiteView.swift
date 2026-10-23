@@ -210,6 +210,7 @@ struct WebsiteView: View {
                             hoveredLink: $hoveredLink,
                             isCommandPressed: $isCommandPressed,
                             splitFraction: splitManager.dividerFraction(for: windowState.id),
+                            splitVertical: splitManager.isVertical(for: windowState.id),
                             isSplit: splitManager.isSplit(for: windowState.id),
                             leftId: splitManager.leftTabId(for: windowState.id),
                             rightId: splitManager.rightTabId(for: windowState.id),
@@ -455,6 +456,7 @@ struct TabCompositorWrapper: NSViewRepresentable {
     @Binding var hoveredLink: String?
     @Binding var isCommandPressed: Bool
     var splitFraction: CGFloat
+    var splitVertical: Bool = false
     var isSplit: Bool
     var leftId: UUID?
     var rightId: UUID?
@@ -489,6 +491,7 @@ struct TabCompositorWrapper: NSViewRepresentable {
         var lastRightId: UUID? = nil
         var lastCurrentId: UUID? = nil
         var lastFraction: CGFloat = -1
+        var lastVertical = false
         var lastSize: CGSize = .zero
         var lastVersion: Int = -1
         var frameObserver: NSObjectProtocol? = nil
@@ -564,6 +567,7 @@ struct TabCompositorWrapper: NSViewRepresentable {
             context.coordinator.lastRightId != rightId ||
             context.coordinator.lastCurrentId != currentId ||
             abs(CGFloat(context.coordinator.lastFraction) - CGFloat(splitFraction)) > 0.0001 ||
+            context.coordinator.lastVertical != splitVertical ||
             context.coordinator.lastSize != size ||
             context.coordinator.lastVersion != compositorVersion
 
@@ -575,6 +579,7 @@ struct TabCompositorWrapper: NSViewRepresentable {
             context.coordinator.lastRightId = rightId
             context.coordinator.lastCurrentId = currentId
             context.coordinator.lastFraction = splitFraction
+            context.coordinator.lastVertical = splitVertical
             context.coordinator.lastSize = size
             context.coordinator.lastVersion = compositorVersion
 
@@ -627,8 +632,9 @@ struct TabCompositorWrapper: NSViewRepresentable {
 
         // Identify overlay (always preserved)
         let overlay = containerView.subviews.compactMap { $0 as? SplitDropCaptureView }.first
-        // Content subviews = everything except the overlay
-        let contentSubviews = containerView.subviews.filter { !($0 is SplitDropCaptureView) }
+        // Content subviews = everything except the overlay and the divider handle
+        let contentSubviews = containerView.subviews.filter { !($0 is SplitDropCaptureView) && !($0 is SplitDividerView) }
+        let divider = containerView.subviews.compactMap { $0 as? SplitDividerView }.first
 
         // A drag preview leaves the panes alone; the drop cards draw over them.
         let currentId = selected?.itemID
@@ -641,11 +647,38 @@ struct TabCompositorWrapper: NSViewRepresentable {
            let rightSession = tabs.ensureSession(for: rightId) {
             let gap: CGFloat = 8
             let total = containerView.bounds
-            let leftWidth = floor(total.width * split.dividerFraction(for: windowState.id))
-            let leftRect = NSRect(x: total.minX, y: total.minY,
+            let vertical = split.isVertical(for: windowState.id)
+            let fraction = split.dividerFraction(for: windowState.id)
+            let leftRect: NSRect, rightRect: NSRect, dividerRect: NSRect
+            if vertical {
+                // The first pane on top. The container is not flipped, so top is maxY.
+                let topHeight = floor(total.height * fraction)
+                leftRect = NSRect(x: total.minX, y: total.maxY - topHeight + gap/2,
+                                  width: total.width, height: max(1, topHeight - gap/2))
+                rightRect = NSRect(x: total.minX, y: total.minY,
+                                   width: total.width, height: max(1, total.height - topHeight - gap/2))
+                dividerRect = NSRect(x: total.minX, y: rightRect.maxY, width: total.width, height: gap)
+            } else {
+                let leftWidth = floor(total.width * fraction)
+                leftRect = NSRect(x: total.minX, y: total.minY,
                                   width: max(1, leftWidth - gap/2), height: total.height)
-            let rightRect = NSRect(x: total.minX + leftWidth + gap/2, y: total.minY,
+                rightRect = NSRect(x: total.minX + leftWidth + gap/2, y: total.minY,
                                    width: max(1, total.width - leftWidth - gap/2), height: total.height)
+                dividerRect = NSRect(x: leftRect.maxX, y: total.minY, width: gap, height: total.height)
+            }
+
+            let handle = divider ?? SplitDividerView()
+            handle.vertical = vertical
+            handle.onDrag = { [weak containerView, weak split, windowState] point, done in
+                guard let containerView, let split else { return }
+                let bounds = containerView.bounds
+                let value = vertical
+                    ? (bounds.maxY - point.y) / max(1, bounds.height)
+                    : (point.x - bounds.minX) / max(1, bounds.width)
+                split.setDividerFraction(value, for: windowState.id, save: done)
+            }
+            handle.frame = dividerRect
+            if handle.superview !== containerView { containerView.addSubview(handle) }
 
             // Panes stay while the pair holds: taking a WKWebView out of its superview
             // drops its video surface, so a selection change leaves the panes alone.
@@ -661,10 +694,12 @@ struct TabCompositorWrapper: NSViewRepresentable {
             }
 
             for (pane, session, rect) in [(panes[0], leftSession, leftRect), (panes[1], rightSession, rightRect)] {
+                pane.vertical = vertical
                 pane.frame = rect
                 pane.show(pageView(for: session, reusing: pane.content.subviews))
             }
         } else {
+            divider?.removeFromSuperview()
             // Single tab (most common path during video playback)
             if let session = selected, !session.isUnloaded {
                 setSingleWebView(pageView(for: session, reusing: contentSubviews), in: containerView, replacing: contentSubviews)
@@ -886,5 +921,35 @@ private class ContainerView: NSView {
             }
         }
         return nil
+    }
+}
+
+// MARK: - Split Divider
+
+/// The gap between split panes: a resize cursor and a drag that moves the divider.
+final class SplitDividerView: NSView {
+    var vertical = false { didSet { if oldValue != vertical { window?.invalidateCursorRects(for: self) } } }
+    /// Called with the pointer in the superview's coordinates; `true` on mouse up.
+    var onDrag: ((NSPoint, Bool) -> Void)?
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: vertical ? .resizeUpDown : .resizeLeftRight)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let superview else { return }
+        onDrag?(superview.convert(event.locationInWindow, from: nil), false)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let superview else { return }
+        onDrag?(superview.convert(event.locationInWindow, from: nil), true)
+    }
+
+    /// Double-click evens the panes out.
+    override func mouseDown(with event: NSEvent) {
+        guard event.clickCount == 2, let superview else { return }
+        let bounds = superview.bounds
+        onDrag?(NSPoint(x: bounds.midX, y: bounds.midY), true)
     }
 }

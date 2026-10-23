@@ -59,6 +59,29 @@ final class SplitViewManager: ObservableObject {
     func leftTabId(for windowId: UUID) -> UUID? { window(windowId)?.split?.leftItemID }
     func rightTabId(for windowId: UUID) -> UUID? { window(windowId)?.split?.rightItemID }
     func dividerFraction(for windowId: UUID) -> CGFloat { CGFloat(window(windowId)?.split?.fraction ?? 0.5) }
+    func isVertical(for windowId: UUID) -> Bool { window(windowId)?.split?.vertical ?? false }
+
+    /// The narrowest a pane may be dragged, as a share of the split.
+    static let minimumFraction = 0.2
+
+    /// Moves the shown pair's divider. `save` writes the window record (at the end of a drag).
+    func setDividerFraction(_ fraction: CGFloat, for windowId: UUID, save: Bool) {
+        guard let window = window(windowId), var split = window.split else { return }
+        split.fraction = Double(min(1 - Self.minimumFraction, max(Self.minimumFraction, fraction)))
+        guard split != window.split else { return }
+        window.split = split
+        window.refreshCompositor()
+        if save { browserManager?.tabs.mirror(window) }
+    }
+
+    /// Flips the shown pair between side by side and stacked.
+    func toggleOrientation(in window: BrowserWindowState) {
+        guard var split = window.split else { return }
+        split.vertical.toggle()
+        window.split = split
+        browserManager?.tabs.mirror(window)
+        window.refreshCompositor()
+    }
     func activeSide(for windowId: UUID) -> Side? { getSplitState(for: windowId).activeSide }
 
     func side(for itemID: UUID, in windowId: UUID) -> Side? {

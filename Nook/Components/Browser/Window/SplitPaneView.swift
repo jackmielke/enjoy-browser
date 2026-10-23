@@ -28,6 +28,8 @@ final class SplitPaneView: NSView {
     let itemID: UUID
     /// The page view's parent. It fills the pane; the controls float over it.
     let content = NSView()
+    /// Stacked panes round their inner top or bottom edge instead of a side.
+    var vertical = false { didSet { if oldValue != vertical { updateMask() } } }
     private let maskLayer = CAShapeLayer()
     private weak var settings: NookSettingsService?
 
@@ -91,6 +93,17 @@ final class SplitPaneView: NSView {
         let radius = NookDesign.Radius.md
         // Toggling the border resizes the pane, so this reruns through setFrameSize.
         let outer = settings?.hideWebContentBorder == true ? 0 : radius
+        if vertical {
+            let first = side == .left
+            maskLayer.path = TabCompositorWrapper.createUnevenRoundedRectPath(
+                rect: bounds,
+                topLeadingRadius: first ? 0 : radius,
+                bottomLeadingRadius: first ? radius : outer,
+                bottomTrailingRadius: first ? radius : outer,
+                topTrailingRadius: first ? 0 : radius
+            )
+            return
+        }
         maskLayer.path = TabCompositorWrapper.createUnevenRoundedRectPath(
             rect: bounds,
             topLeadingRadius: side == .left ? 0 : radius,
@@ -138,6 +151,11 @@ private struct SplitPaneButtons: View {
 
     var body: some View {
         HStack(spacing: NookDesign.Spacing.xxs) {
+            let vertical = windowState.split?.vertical ?? false
+            SplitPaneButton(systemImage: vertical ? "rectangle.split.2x1" : "rectangle.split.1x2",
+                            help: vertical ? "Side by Side" : "Stack Vertically") {
+                actions?.toggleSplitOrientation(in: windowState)
+            }
             SplitPaneButton(systemImage: "rectangle.split.2x1.slash", help: "Separate Tabs") {
                 actions?.separateSplit(in: windowState)
             }

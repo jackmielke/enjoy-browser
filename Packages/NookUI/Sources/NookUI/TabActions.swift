@@ -20,6 +20,8 @@ import NookWeb
     /// Ends the window's split and keeps both tabs open.
     func separateSplit(in window: BrowserWindowState)
     func separateSplit(containing itemID: UUID, in window: BrowserWindowState)
+    /// Flips the window's shown pair between side by side and stacked.
+    func toggleSplitOrientation(in window: BrowserWindowState)
     /// The "Edit Pinned URL" dialog. `onSave` gets the edited URL; the app closes the dialog.
     func editPinnedURL(url: URL, title: String, onSave: @escaping (URL) -> Void)
     /// The "New Space" dialog. `onCreate` gets the name and the accent hex.
@@ -76,4 +78,8 @@ extension EnvironmentValues {
         get { self[SiteRoutingKey.self] }
         set { self[SiteRoutingKey.self] = newValue }
     }
+}
+
+public extension TabActions {
+    func toggleSplitOrientation(in window: BrowserWindowState) {}
 }

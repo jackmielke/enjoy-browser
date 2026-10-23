@@ -89,13 +89,39 @@ public struct WindowRecord: Codable, Hashable, Sendable, Identifiable {
 }
 
 public struct SplitRecord: Codable, Hashable, Sendable {
+    /// The first pane: left side by side, top when stacked.
     public var leftItemID: UUID
+    /// The second pane: right side by side, bottom when stacked.
     public var rightItemID: UUID
+    /// The first pane's share of the width (or height when stacked).
     public var fraction: Double
+    /// Stacked top and bottom instead of side by side.
+    public var vertical: Bool
 
-    public init(leftItemID: UUID, rightItemID: UUID, fraction: Double) {
+    public init(leftItemID: UUID, rightItemID: UUID, fraction: Double, vertical: Bool = false) {
         self.leftItemID = leftItemID
         self.rightItemID = rightItemID
         self.fraction = fraction
+        self.vertical = vertical
+    }
+
+    private enum CodingKeys: String, CodingKey { case leftItemID, rightItemID, fraction, vertical }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        leftItemID = try c.decode(UUID.self, forKey: .leftItemID)
+        rightItemID = try c.decode(UUID.self, forKey: .rightItemID)
+        fraction = try c.decode(Double.self, forKey: .fraction)
+        // Files before stacked splits have no `vertical`.
+        vertical = try c.decodeIfPresent(Bool.self, forKey: .vertical) ?? false
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(leftItemID, forKey: .leftItemID)
+        try c.encode(rightItemID, forKey: .rightItemID)
+        try c.encode(fraction, forKey: .fraction)
+        // Written only when set, so a side-by-side pair stays byte-identical for older builds.
+        if vertical { try c.encode(vertical, forKey: .vertical) }
     }
 }

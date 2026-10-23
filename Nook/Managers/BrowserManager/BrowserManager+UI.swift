@@ -27,6 +27,10 @@ extension BrowserManager: TabActions {
         splitManager.separate(pairContaining: itemID, in: window)
     }
 
+    func toggleSplitOrientation(in window: BrowserWindowState) {
+        splitManager.toggleOrientation(in: window)
+    }
+
     func editPinnedURL(url: URL, title: String, onSave: @escaping (URL) -> Void) {
         dialogManager.showDialog(
             EditPinnedURLDialog(

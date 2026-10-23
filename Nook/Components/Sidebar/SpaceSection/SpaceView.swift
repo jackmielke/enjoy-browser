@@ -182,6 +182,17 @@ struct SpaceView: View {
                 .frame(width: geo.size.width / 2)
                 .frame(maxWidth: .infinity, alignment: left ? .leading : .trailing)
         }
+        // Dia's cue that the two tabs merge: a split badge at the row's trailing edge.
+        .overlay(alignment: .trailing) {
+            Image(systemName: left ? "rectangle.lefthalf.inset.filled" : "rectangle.righthalf.inset.filled")
+                .font(NookDesign.Font.secondary)
+                .foregroundStyle(.primary)
+                .frame(width: NookDesign.Size.rowButton, height: NookDesign.Size.rowButton)
+                .nookFloatingSurface(in: NookDesign.Radius.shape(NookDesign.Radius.sm))
+                .padding(.trailing, NookDesign.Spacing.xs)
+                .transition(.scale.combined(with: .opacity))
+                .contentTransition(.symbolEffect(.replace))
+        }
         .allowsHitTesting(false)
         .animation(NookDesign.Motion.quick, value: left)
     }
