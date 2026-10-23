@@ -698,6 +698,22 @@ class BrowserManager: ObservableObject {
         }
     }
 
+    /// Whether the command palette offers to send its text to the AI chat.
+    func canAskAI(in windowState: BrowserWindowState) -> Bool {
+        nookSettings?.showAIAssistant == true && !windowState.isIncognito && aiService?.hasApiKey == true
+    }
+
+    /// Opens the AI chat in `windowState` and sends `text` to it, as Arc Search's "Browse for me".
+    func askAI(_ text: String, in windowState: BrowserWindowState) {
+        guard canAskAI(in: windowState), let aiService else { return }
+        withAnimation(NookDesign.Motion.standard) {
+            windowState.devPanelTab = .agent
+            windowState.isSidebarAIChatVisible = true
+            windowState.isSidebarMenuVisible = false
+        }
+        Task { await aiService.sendMessage(text, windowState: windowState) }
+    }
+
     func toggleAISidebar(for windowState: BrowserWindowState) {
         guard nookSettings?.showAIAssistant == true else { return }
 

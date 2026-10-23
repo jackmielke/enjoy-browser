@@ -66,11 +66,13 @@ public class SearchManager {
             case url
             case tab(TabMatch)
             case history(HistoryEntry)
+            /// Hand the text to the AI chat instead of a search engine.
+            case ask
         }
         
         public static func == (lhs: SearchSuggestion, rhs: SearchSuggestion) -> Bool {
             switch (lhs.type, rhs.type) {
-            case (.search, .search), (.url, .url):
+            case (.search, .search), (.url, .url), (.ask, .ask):
                 return lhs.text == rhs.text
             case (.tab(let lhsTab), .tab(let rhsTab)):
                 return lhs.text == rhs.text && lhsTab.itemID == rhsTab.itemID

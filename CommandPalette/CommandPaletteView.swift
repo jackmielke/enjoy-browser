@@ -61,7 +61,12 @@ struct CommandPaletteView: View {
             switch row.type {
             case .tab, .history: return true
             case .url, .search: return row.text.caseInsensitiveCompare(primary.text) != .orderedSame
+            case .ask: return false
             }
+        }
+        // Arc Search style: a question can go to the AI chat, right under the Return row.
+        if case .search = primary.type, activeSiteSearch == nil, browserManager.canAskAI(in: windowState) {
+            return [primary, SearchManager.SearchSuggestion(text: primary.text, type: .ask)] + rest.prefix(3)
         }
         return [primary] + rest.prefix(4)
     }
@@ -438,6 +443,12 @@ struct CommandPaletteView: View {
                     text: suggestion.text,
                     isSelected: isSelected
                 )
+            case .ask:
+                GenericSuggestionItem(
+                    icon: Image(systemName: "sparkles"),
+                    text: "Ask AI: \(suggestion.text)",
+                    isSelected: isSelected
+                )
             }
         }
     }
@@ -485,6 +496,8 @@ struct CommandPaletteView: View {
             browserManager.tabs.select(match.itemID, in: windowState)
         case .history(let historyEntry):
             open(historyEntry.url)
+        case .ask:
+            browserManager.askAI(suggestion.text, in: windowState)
         case .url, .search:
             // A page another window holds is not navigated from here; the text opens a new tab.
             if commandPalette.shouldNavigateCurrentTab, let session = browserManager.tabs.controllableSession(in: windowState) {
@@ -559,7 +572,7 @@ struct CommandPaletteView: View {
             return stripScheme(tab.url.absoluteString)
         case .history(let entry):
             return stripScheme(entry.url.absoluteString)
-        case .url, .search:
+        case .url, .search, .ask:
             return suggestion.text
         }
     }
