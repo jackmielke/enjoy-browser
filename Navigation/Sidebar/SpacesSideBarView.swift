@@ -194,6 +194,13 @@ struct SpacesSideBarView: View {
             }
         }
         .pageViewStyle(.scroll)
+        // Like Arc: swiping past the last space grows a new one in, and only letting go far
+        // enough makes it.
+        .pageViewTrailingReveal(isEnabled: !windowState.isIncognito) { progress, armed in
+            NewSpaceReveal(progress: progress, armed: armed)
+        } action: {
+            createSpaceFromSwipe()
+        }
         .contentShape(Rectangle())
         // Pages are cached hosting views; a different set of spaces needs new pages.
         .id("\(activeTabRefreshTrigger)|\(spaces.map(\.id.uuidString).joined(separator: ","))")
@@ -391,6 +398,18 @@ struct SpacesSideBarView: View {
 
     // MARK: - Dialogs
 
+    /// The end of a swipe past the last space: a new space, shown straight away.
+    private func createSpaceFromSwipe() -> Bool {
+        guard let spaceID = tabs.createSpace(
+            name: "New Space",
+            icon: "square.grid.2x2",
+            accentHex: SpaceAccent.defaultHex,
+            after: tabs.orderedSpaces.last?.id
+        ) else { return false }
+        tabs.setSpace(spaceID, in: windowState)
+        return true
+    }
+
     private func showSpaceCreationDialog() {
         browserManager.dialogManager.showDialog(
             SpaceCreationDialog(
@@ -418,5 +437,45 @@ struct SpacesSideBarView: View {
     private var menuTransition: AnyTransition {
         .move(edge: nookSettings.sidebarPosition == .left ? .leading : .trailing)
             .combined(with: .opacity)
+    }
+}
+
+// MARK: - New Space Reveal
+
+/// What a swipe past the last space shows: a new space that grows in with the fingers.
+/// `progress` runs 0 to 1 on the way to the commit point; `armed` means letting go makes it.
+struct NewSpaceReveal: View {
+    let progress: CGFloat
+    let armed: Bool
+
+    var body: some View {
+        VStack(spacing: NookDesign.Spacing.lg) {
+            ZStack {
+                Circle()
+                    .strokeBorder(.secondary.opacity(armed ? 0 : 0.5), style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+                Circle()
+                    .fill(.primary.opacity(armed ? 0.12 : 0.05 * progress))
+                // The ring fills as the swipe nears the point where it commits.
+                Circle()
+                    .trim(from: 0, to: progress)
+                    .stroke(.primary.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .opacity(armed ? 0 : 1)
+                Image(systemName: "plus")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(armed ? .primary : .secondary)
+                    .rotationEffect(.degrees(armed ? 90 : 0))
+            }
+            .frame(width: 48, height: 48)
+
+            Text(armed ? "Release to Create" : "New Space")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(armed ? .primary : .secondary)
+        }
+        .scaleEffect(0.6 + 0.4 * progress)
+        .opacity(Double(min(progress * 1.6, 1)))
+        .animation(.spring(response: 0.25, dampingFraction: 0.7), value: armed)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .offset(y: -40)
     }
 }

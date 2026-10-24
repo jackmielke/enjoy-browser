@@ -23,6 +23,26 @@ extension View {
     public func pageContentBackground(_ visibility: Visibility) -> some View {
         self.environment(\.contentBackground, visibility)
     }
+
+    /// Nook: lets a swipe past the last page reveal `content` and, once released far enough,
+    /// run `action`. `content` gets the reveal progress from 0 to 1 and whether a release now
+    /// commits. `action` returns false when nothing was created, so the reveal springs back.
+    public func pageViewTrailingReveal<V: View>(
+        isEnabled: Bool = true,
+        @ViewBuilder content: @escaping (_ progress: CGFloat, _ armed: Bool) -> V,
+        action: @escaping () -> Bool
+    ) -> some View {
+        self.environment(\.pageViewTrailingReveal, isEnabled ? PageViewTrailingReveal(
+            content: { AnyView(content($0, $1)) },
+            action: action
+        ) : nil)
+    }
+}
+
+/// Nook: what a swipe past the last page shows, and what releasing it does.
+public struct PageViewTrailingReveal {
+    let content: (CGFloat, Bool) -> AnyView
+    let action: () -> Bool
 }
 
 extension EnvironmentValues {
@@ -63,6 +83,15 @@ extension EnvironmentValues {
         set { self[ContentBackgroundVisibilityKey.self] = newValue }
     }
     
+    struct TrailingRevealKey: EnvironmentKey {
+        static var defaultValue: PageViewTrailingReveal? = nil
+    }
+
+    var pageViewTrailingReveal: PageViewTrailingReveal? {
+        get { self[TrailingRevealKey.self] }
+        set { self[TrailingRevealKey.self] = newValue }
+    }
+
     struct NavigateActionKey: EnvironmentKey {
         static var defaultValue: PageViewNavigateAction = .default
     }

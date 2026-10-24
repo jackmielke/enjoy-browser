@@ -11,12 +11,14 @@ extension PlatformPageView: NSViewRepresentable {
         let view = SwipePagerView()
         view.coordinator = context.coordinator
         context.coordinator.pager = view
+        context.coordinator.trailingReveal = context.environment.pageViewTrailingReveal
         context.coordinator.show(selection)
         return view
     }
 
     func updateNSView(_ view: SwipePagerView, context: Context) {
         context.coordinator.parent = self
+        context.coordinator.trailingReveal = context.environment.pageViewTrailingReveal
         context.coordinator.refresh(to: selection, animated: context.transaction.animation != nil)
     }
 
@@ -30,6 +32,7 @@ extension PlatformPageView: NSViewRepresentable {
     final class Coordinator {
         var parent: PlatformPageView
         weak var pager: SwipePagerView?
+        var trailingReveal: PageViewTrailingReveal?
         private(set) var current: SelectionValue?
         private var views: [SelectionValue: HostingView] = [:]
 
@@ -81,10 +84,14 @@ extension PlatformPageView: NSViewRepresentable {
     final class SwipePagerView: NSView {
         weak var coordinator: Coordinator?
         private var page: HostingView?
-        private var incoming: HostingView?
+        private var incoming: NSView?
+        private var revealHost: NSHostingView<AnyView>?
         private var isTracking = false
 
         private static var settle: TimeInterval { 0.18 }
+        /// How far past the last page a swipe has to go before letting go runs the reveal's action.
+        /// Further than a page turn, and no flick, so it never happens by accident.
+        private static var revealCommit: CGFloat { 0.5 }
         private static var curve: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1) }
 
         override init(frame: NSRect) {
@@ -133,34 +140,54 @@ extension PlatformPageView: NSViewRepresentable {
 
             let previous = coordinator.neighbour(forward: false)
             let next = coordinator.neighbour(forward: true)
-            guard previous != nil || next != nil else { return super.scrollWheel(with: event) }
+            // Past the last page, a swipe can reveal what comes next instead of hitting the edge.
+            let reveal = next == nil ? coordinator.trailingReveal : nil
+            guard previous != nil || next != nil || reveal != nil else { return super.scrollWheel(with: event) }
 
             isTracking = true
-            var target: (value: SelectionValue, view: HostingView, forward: Bool)?
+            // A nil value is the reveal past the last page.
+            var target: (value: SelectionValue?, view: NSView, forward: Bool)?
             var samples: [(amount: CGFloat, time: TimeInterval)] = []
             var playedHaptic = false
+            var armed = false
             let width = bounds.width
 
             // Positive amounts drag the page right, toward the previous space.
             event.trackSwipeEvent(
                 options: [.lockDirection, .clampGestureAmount],
-                dampenAmountThresholdMin: next == nil ? 0 : -1,
+                dampenAmountThresholdMin: next == nil && reveal == nil ? 0 : -1,
                 max: previous == nil ? 0 : 1
             ) { [weak self] amount, phase, _, stop in
                 guard let self else { stop.pointee = true; return }
                 let forward = amount < 0
-                if amount != 0, target?.forward != forward, let value = forward ? next : previous {
-                    let view = coordinator.view(for: value)
-                    target = (value, view, forward)
-                    self.place(view)
+                if amount != 0, target?.forward != forward {
+                    if let value = forward ? next : previous {
+                        let view = coordinator.view(for: value)
+                        target = (value, view, forward)
+                        self.place(view)
+                    } else if forward, let reveal {
+                        let view = self.revealView(reveal, progress: 0, armed: false)
+                        target = (nil, view, true)
+                        self.place(view)
+                    }
                 }
+                let revealing = target != nil && target?.value == nil
 
                 switch phase {
                 case .began, .changed:
                     samples.append((amount, ProcessInfo.processInfo.systemUptime))
                     if samples.count > 4 { samples.removeFirst() }
                     self.setOffset(amount * width, page: page, incoming: target?.view, forward: target?.forward ?? forward)
-                    if !playedHaptic, abs(amount) > 0.15 {
+                    if revealing, let reveal {
+                        // The reveal grows in with the fingers and clicks once it would commit.
+                        let distance = forward ? -amount : 0
+                        let isArmed = distance >= Self.revealCommit
+                        _ = self.revealView(reveal, progress: min(distance / Self.revealCommit, 1), armed: isArmed)
+                        if isArmed, !armed {
+                            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+                        }
+                        armed = isArmed
+                    } else if !playedHaptic, abs(amount) > 0.15 {
                         playedHaptic = true
                         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
                     }
@@ -169,15 +196,11 @@ extension PlatformPageView: NSViewRepresentable {
                     stop.pointee = true
                     let velocity = Self.velocity(samples)
                     let commits = phase == .ended && target.map {
-                        $0.forward == (amount < 0)
+                        if $0.value == nil { return amount < 0 && -amount >= Self.revealCommit }
+                        return $0.forward == (amount < 0)
                             && (abs(amount) > 0.3 || ($0.forward ? velocity < -0.8 : velocity > 0.8))
                     } == true
-                    if let target, commits {
-                        self.run(to: target.forward ? -width : width, page: page, incoming: target.view, forward: target.forward) {
-                            self.isTracking = false
-                            coordinator.commit(target.value)
-                        }
-                    } else {
+                    let springBack = {
                         let incoming = target?.view
                         self.run(to: 0, page: page, incoming: incoming, forward: target?.forward ?? true) {
                             incoming?.removeFromSuperview()
@@ -186,13 +209,40 @@ extension PlatformPageView: NSViewRepresentable {
                             page.frame = self.bounds
                         }
                     }
+                    if let target, commits {
+                        self.run(to: target.forward ? -width : width, page: page, incoming: target.view, forward: target.forward) {
+                            self.isTracking = false
+                            if let value = target.value {
+                                coordinator.commit(value)
+                            } else if reveal?.action() != true {
+                                // Nothing was made: slide back to the last page.
+                                self.isTracking = true
+                                springBack()
+                            }
+                            // Otherwise the new page set replaces this pager, and the reveal
+                            // holds the spot until it does.
+                        }
+                    } else {
+                        springBack()
+                    }
                 default:
                     break
                 }
             }
         }
 
-        private func place(_ view: HostingView) {
+        private func revealView(_ reveal: PageViewTrailingReveal, progress: CGFloat, armed: Bool) -> NSView {
+            let content = reveal.content(progress, armed)
+            if let revealHost {
+                revealHost.rootView = content
+                return revealHost
+            }
+            let host = NSHostingView(rootView: content)
+            revealHost = host
+            return host
+        }
+
+        private func place(_ view: NSView) {
             if let incoming, incoming !== view { incoming.removeFromSuperview() }
             incoming = view
             view.autoresizingMask = []
