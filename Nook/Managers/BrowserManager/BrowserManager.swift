@@ -1022,7 +1022,7 @@ class BrowserManager: ObservableObject {
             return
         }
 
-        let newWindow = makeBrowserNSWindow(title: "Enjoy")
+        let newWindow = makeBrowserNSWindow(title: "Enjoy Classic")
         let contentView = windowContent(ContentView(), windowRegistry: windowRegistry, webViewCoordinator: webViewCoordinator)
         newWindow.contentView = NSHostingView(rootView: contentView)
         if let frame {
